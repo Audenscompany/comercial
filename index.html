@@ -22534,6 +22534,16 @@ function isVendaCancelada(fu){
   return _cancelledContratoKeys.has(tel+'_'+dt);
 }
 
+// Venda só conta quando o contrato é ASSINADO (regra 30/11/2026). Contrato gerado com assinatura
+// pendente (e nenhuma assinada pro mesmo telefone) não vira venda pela lista de contratos.
+function _telAssinaturaPendente(tel){
+  var a=window._assinaturasVendasCache; if(!a) return false;
+  var t=String(tel||'').replace(/\D/g,'').slice(-10); if(t.length<8) return false;
+  var pend=false, ok=false;
+  Object.keys(a).forEach(function(k){ var r=a[k]||{}; var rt=String(r.telefone||'').replace(/\D/g,'').slice(-10); if(rt!==t) return;
+    if(r.status==='assinado') ok=true; else if(r.status && r.status!=='cancelado' && r.status!=='excluido') pend=true; });
+  return pend && !ok;
+}
 async function loadContratos(forceRefresh){
   if(!forceRefresh&&_contratosCache) return _contratosCache;
   if(!fbDb) initFirebase();
@@ -22843,6 +22853,7 @@ async function calcCloserFromSheets(nivelIdx, month){
           var telC=(c.kanbanKey||'').replace(/\D/g,'');
           if(!telC && c._segundaLoja && c._meetingId && meetings[c._meetingId]){ telC=(meetings[c._meetingId].tel||'').replace(/\D/g,''); }
           if(!telC) return;
+          if(!c._segundaLoja && _telAssinaturaPendente(telC)) return; // contrato gerado e ainda NÃO assinado: não conta como venda
           if(!c._segundaLoja && (_tSyncC[telC]||_tSyncC[telC.slice(-11)]||_tSyncC[telC.slice(-10)])) return; // já tem followup/assinatura (2ª loja é exceção)
           var synFuC={resultado:'venda',tipoValor:'mensalidade',mensalidade:c.valorMes||0,contrato:c.valorVendido||0,nome:c.cliente||'',plano:c.plano||'',dataInicio:c.dataInicio,dt:c.dataInicio.split('-').reverse().join('/'),_fromContrato:c.id,_contratoSync:true};
           var synMC={id:'contrato_'+c.id,tel:telC,nome:c.cliente||'',responsavel:c.closer||'',sdrName:c.sdr||'',sdr:c.sdr||'',origem:c.origem||'',dtISO:c.dataInicio+'T12:00:00Z',status:'done',_sintetico:true};
@@ -23198,6 +23209,7 @@ async function calcSDRFromSheets(nivelIdx, month){
           var telC=(c.kanbanKey||'').replace(/\D/g,'');
           if(!telC && c._segundaLoja && c._meetingId && meetings[c._meetingId]){ telC=(meetings[c._meetingId].tel||'').replace(/\D/g,''); }
           if(!telC) return;
+          if(!c._segundaLoja && _telAssinaturaPendente(telC)) return; // contrato gerado e ainda NÃO assinado: não conta como venda
           if(!c._segundaLoja && (_tSyncS[telC]||_tSyncS[telC.slice(-11)]||_tSyncS[telC.slice(-10)])) return; // já tem followup/assinatura (2ª loja é exceção)
           var synFuC={resultado:'venda',tipoValor:'mensalidade',mensalidade:c.valorMes||0,contrato:c.valorVendido||0,nome:c.cliente||'',plano:c.plano||'',dataInicio:c.dataInicio,dt:c.dataInicio.split('-').reverse().join('/'),_fromContrato:c.id,_contratoSync:true};
           var synMC={id:'contrato_'+c.id,tel:telC,nome:c.cliente||'',responsavel:c.closer||'',sdrName:c.sdr||'',sdr:c.sdr||'',origem:c.origem||'',dtISO:c.dataInicio+'T12:00:00Z',status:'done',_sintetico:true};
@@ -30354,6 +30366,7 @@ function renderVendas(){
           var telC=(c.kanbanKey||'').replace(/\D/g,'');
           if(!telC && c._segundaLoja && c._meetingId && meetings[c._meetingId]){ telC=(meetings[c._meetingId].tel||'').replace(/\D/g,''); }
           if(!telC) return;
+          if(!c._segundaLoja && _telAssinaturaPendente(telC)) return; // contrato gerado e ainda NÃO assinado: não conta como venda
           if(!c._segundaLoja && (_tRV[telC]||_tRV[telC.slice(-11)]||_tRV[telC.slice(-10)])) return;
           var synFuE={resultado:'venda',tipoValor:'mensalidade',mensalidade:c.valorMes||0,contrato:c.valorVendido||0,nome:c.cliente||'',plano:c.plano||'',dataInicio:c.dataInicio,dt:c.dataInicio.split('-').reverse().join('/'),_fromContrato:c.id,_contratoSync:true,_segundaLoja:!!c._segundaLoja};
           var synME={id:'contrato_'+c.id,tel:telC,nome:c.cliente||'',responsavel:c.closer||'',sdrName:c.sdr||'',sdr:c.sdr||'',origem:c.origem||'',dtISO:c.dataInicio+'T12:00:00Z',status:'done',_sintetico:true,_segundaLoja:!!c._segundaLoja};
