@@ -35875,7 +35875,7 @@ function renderBfBlast(){
          '<div style="font-size:10px;color:var(--muted);margin-top:2px;">'+(quando?('respondeu '+quando+' · '):'')+'toque '+(p.lastRound||1)+'</div></div>'+
          '<div style="display:flex;gap:6px;align-items:center;">'+
          '<a href="'+wa+'" target="_blank" class="btn btn-outline" style="font-size:12px;padding:6px 10px;text-decoration:none;"><i class="ti ti-brand-whatsapp"></i></a>'+
-         (p.agendado?'<span style="font-size:11px;color:#22c55e;font-weight:700;padding:6px 10px;">✓ Agendado</span>':'<button onclick="bfMarcarReuniao(\''+tel+'\',\''+esc(p.nome||'').replace(/\x27/g,"\\\x27")+'\',\''+esc(og.det).replace(/\x27/g,"\\\x27")+'\')" class="btn" style="background:#22c55e;color:#061;border:none;padding:6px 12px;border-radius:8px;font-size:12px;font-weight:800;cursor:pointer;">📅 Marcar reunião</button>')+
+         (p.agendado?'<span style="font-size:11px;color:#22c55e;font-weight:700;padding:6px 10px;">✓ Agendado</span>':'<button onclick="bfMarcarReuniao(\''+tel+'\',\''+esc(p.nome||'').replace(/\x27/g,"\\\x27")+'\',\''+esc(og.det).replace(/\x27/g,"\\\x27")+'\')" class="btn" style="background:#22c55e;color:#061;border:none;padding:6px 12px;border-radius:8px;font-size:12px;font-weight:800;cursor:pointer;">📅 Marcar reunião</button>')+'<button onclick="bfGerarVenda(\''+tel+'\',\''+esc(p.nome||'').replace(/\x27/g,"\\\x27")+'\',\''+esc(og.det).replace(/\x27/g,"\\\x27")+'\')" class="btn" title="Fechou direto (sem reunião)? Registra a venda e gera o contrato" style="background:#eab308;color:#1a1300;border:none;padding:6px 12px;border-radius:8px;font-size:12px;font-weight:800;cursor:pointer;">💰 Gerar venda</button>'+
          '</div></div>';
     });
     H+='</div>';
@@ -35958,6 +35958,22 @@ function bfMarcarReuniao(tel,nome,origemDet){
   if(typeof abrirAgendarReuniao==='function'){ abrirAgendarReuniao(kkey); }
   else { showToast&&showToast('Lead no Funil (Qualificado). Abra o Funil pra agendar.'); }
 }
+// Fechou direto pelo disparo (sem reunião): coloca o lead no funil com origem Disparo Black e abre o
+// formulário de venda (mesmo fluxo do "Registrar venda" do card: contrato + assinatura). A venda só conta
+// quando o contrato for assinado.
+function bfGerarVenda(tel,nome,origemDet){
+  tel=String(tel||'').replace(/\D/g,''); if(tel.length<10){alert('Telefone inválido.');return;}
+  var t10=tel.slice(-10), kkey=null;
+  try{ Object.keys(kanbanData||{}).forEach(function(k){ var kt=String((kanbanData[k]||{}).telefone||k).replace(/\D/g,''); if(!kkey && kt && kt.slice(-10)===t10) kkey=k; }); }catch(e){}
+  if(!kkey) kkey=tel.replace(/[.#$\[\]]/g,'_');
+  var now=Date.now(); var cur=(kanbanData&&kanbanData[kkey])||{};
+  var det=origemDet||_bfOrigem(tel).det||(cur.origem||'');
+  var novo=Object.assign({},cur,{nome:(cur.nome||nome||''),telefone:(cur.telefone||tel),origem:'Disparo Black Friday',origemDetalhe:det,_source:(cur._source||'disparo-black'),_createdAt:(cur._createdAt||now),naoArquivar:true});
+  kanbanData[kkey]=novo;
+  try{ if(window.fbDb) fbDb.ref('kanban/'+kkey).update(novo); }catch(e){}
+  if(typeof registrarVendaDireta==='function'){ registrarVendaDireta(kkey); }
+  else { alert('Abra o card do lead no Funil e use "Registrar venda".'); }
+}
 var _bfFilaCache=null;
 async function bfBuscar(){
   var q=((document.getElementById('bf-busca')||{}).value||'').trim();
@@ -35981,7 +35997,7 @@ async function bfBuscar(){
          '<div style="font-size:10px;color:var(--muted);margin-top:3px;">'+(p.lastRound?('recebeu até o toque '+p.lastRound):'ainda não recebeu')+(p.respondeu?' · 💬 respondeu':'')+'</div></div>'+
          '<div style="display:flex;gap:6px;align-items:center;">'+
          '<a href="'+wa+'" target="_blank" class="btn btn-outline" style="font-size:12px;padding:6px 10px;text-decoration:none;"><i class="ti ti-brand-whatsapp"></i></a>'+
-         (p.agendado?'<span style="font-size:11px;color:#22c55e;font-weight:700;padding:6px 10px;">✓ Agendado</span>':'<button onclick="bfMarcarReuniao(\''+tel+'\',\''+esc(p.nome||'').replace(/\x27/g,"\\\x27")+'\',\''+esc(og.det).replace(/\x27/g,"\\\x27")+'\')" class="btn" style="background:#22c55e;color:#061;border:none;padding:6px 12px;border-radius:8px;font-size:12px;font-weight:800;cursor:pointer;">📅 Marcar reunião</button>')+
+         (p.agendado?'<span style="font-size:11px;color:#22c55e;font-weight:700;padding:6px 10px;">✓ Agendado</span>':'<button onclick="bfMarcarReuniao(\''+tel+'\',\''+esc(p.nome||'').replace(/\x27/g,"\\\x27")+'\',\''+esc(og.det).replace(/\x27/g,"\\\x27")+'\')" class="btn" style="background:#22c55e;color:#061;border:none;padding:6px 12px;border-radius:8px;font-size:12px;font-weight:800;cursor:pointer;">📅 Marcar reunião</button>')+'<button onclick="bfGerarVenda(\''+tel+'\',\''+esc(p.nome||'').replace(/\x27/g,"\\\x27")+'\',\''+esc(og.det).replace(/\x27/g,"\\\x27")+'\')" class="btn" title="Fechou direto (sem reunião)? Registra a venda e gera o contrato" style="background:#eab308;color:#1a1300;border:none;padding:6px 12px;border-radius:8px;font-size:12px;font-weight:800;cursor:pointer;">💰 Gerar venda</button>'+
          '</div></div>';
     });
     H+='</div>'; if(hits.length>=60)H+='<div style="font-size:11px;color:var(--muted);margin-top:6px;">Mostrando os primeiros 60. Refine a busca.</div>';
