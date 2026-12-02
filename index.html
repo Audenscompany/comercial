@@ -30866,6 +30866,7 @@ async function _vendasFillCAC(period,since,until,totalCount,trafCount,totalValor
 
 function _empresaCliente(fu,m){
   var ke=(m&&m.kanbanKey)?kanbanData[m.kanbanKey]:null;
+  if(fu&&fu.clienteNome) return fu.clienteNome; // nome definido à mão em "Editar venda"
   var emp=(fu&&fu.contratante)||(fu&&fu.empresa)||(m&&m.empresa)||(ke&&ke.empresa);
   if(emp) return emp;
   var tel=String((m&&m.tel)||(fu&&fu.tel)||(ke&&ke.telefone)||'').replace(/\D/g,'');
@@ -31280,7 +31281,7 @@ function abrirEditarVenda(fid){
       '<div class="modal-hd"><div class="modal-title" style="color:var(--green);"><i class="ti ti-edit"></i> Editar Venda</div>'+
         '<button class="modal-close" onclick="fecharEditarVenda()">×</button></div>'+
       '<div class="modal-body" style="display:grid;gap:12px;">'+
-        '<div><label class="f-label">Cliente</label><input class="f-input" id="ev-cliente" value="'+(fu.nome||(m&&m.nome)||'')+'" placeholder="Nome do cliente"></div>'+
+        '<div><label class="f-label">Cliente (nome que aparece nas vendas)</label><input class="f-input" id="ev-cliente" value="'+esc((function(){var _n=_empresaCliente(fu,m);return (_n&&_n!=='—')?_n:(fu.nome||(m&&m.nome)||'');})())+'" placeholder="Nome do cliente"></div>'+
         '<div style="display:grid;grid-template-columns:1fr 1fr;gap:12px;">'+
           '<div><label class="f-label">Closer</label><select class="f-input" id="ev-closer">'+closerOpts+'</select></div>'+
           '<div><label class="f-label">SDR</label><select class="f-input" id="ev-sdr">'+sdrOpts+'</select></div>'+
@@ -31383,7 +31384,7 @@ async function salvarEdicaoVenda(){
   if(plano==='upsell'&&!fu.entregaveisUpsell.length){ alert('Selecione ao menos 1 entregável do plano Upsell.'); return; }
   if(origem)fu.origem=origem;
   if(sdr)fu.sdr=sdr; else delete fu.sdr;
-  if(cliente)fu.nome=cliente;
+  if(cliente){ fu.clienteNome=cliente; if(!fu.nome||/^[\d\s()+-]+$/.test(String(fu.nome)))fu.nome=cliente; }
   if(closer){fu.closer=closer;fu.responsavel=closer;}
   var m=meetings[fu.meetingId]||meetings[fid];
   if(m&&closer)m.responsavel=closer;
@@ -31412,6 +31413,7 @@ async function salvarEdicaoVenda(){
     followups[fid].duracao=duracao;followups[fid].dataInicio=dataInicio;
     followups[fid].adicionais=adicionais;followups[fid].adicionaisValor=adicValor;
     if(origem)followups[fid].origem=origem;
+    if(cliente){followups[fid].clienteNome=cliente; if(fu.nome)followups[fid].nome=fu.nome;}
     if(sdr)followups[fid].sdr=sdr; else delete followups[fid].sdr;
     if(cliente)followups[fid].nome=cliente;
     if(closer){followups[fid].closer=closer;followups[fid].responsavel=closer;}
