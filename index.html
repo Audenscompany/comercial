@@ -2824,7 +2824,7 @@ var SS_META_POR_VENDEDOR=50; // meta de leads ativos por vendedor
 var SS_SEGMENTOS=['Hamburgueria','Pizzaria','Restaurante','Açaí','Sushi','Marmita/Comida caseira','Doceria/Confeitaria','Lanchonete','Outro'];
 var SS_POTENCIAIS=['Alto','Médio','Baixo'];
 var SS_VENDEDORES=['Lucas','João'];
-var SS_STATUS_LABELS={novo:'Não iniciado',cadencia:'Em cadência',conversa:'Em conversa',reuniao:'Reunião agendada',cliente:'Cliente',descartado:'Descartado'};
+var SS_STATUS_LABELS={novo:'Não iniciado',cadencia:'Em cadência',conversa:'Em conversa',reuniao:'Reunião agendada',cliente:'Cliente',descartado:'Descartado',arquivado:'Arquivado'};
 var _ssView='carteira';
 // Cadência de 14 dias: dias ímpares = mensagem (copiar e mandar), dias pares = interação.
 var SS_CADENCIA=[
@@ -2849,7 +2849,7 @@ function _ssRenderTexto(t,l){ return String(t||'').replace(/\{nome\}/g,(l&&l.don
 // Próximo passo pendente de um lead em cadência (primeiro dia não concluído). Null se fora de cadência/encerrado.
 function _ssNextStep(l){
   if(!l||!l.cadencia||!l.cadencia.start) return null;
-  if(l.status==='conversa'||l.status==='reuniao'||l.status==='cliente'||l.status==='descartado') return null;
+  if(l.status==='conversa'||l.status==='reuniao'||l.status==='cliente'||l.status==='descartado'||l.status==='arquivado') return null;
   var done=l.cadencia.done||{};
   for(var i=0;i<SS_CADENCIA.length;i++){ var s=SS_CADENCIA[i]; if(!done[s.dia]){ var sched=_ssAddDays(l.cadencia.start,s.dia-1); return {dia:s.dia,tipo:s.tipo,texto:s.texto,sched:sched,atrasado:(sched<_ssToday())}; } }
   return null; // concluiu os 14
@@ -36094,10 +36094,11 @@ function renderSocialSelling(){
     if(_ssFiltroSeg!=='all' && (l.segmento||'')!==_ssFiltroSeg) return false;
     if(_ssFiltroPot!=='all' && (l.potencial||'')!==_ssFiltroPot) return false;
     if(_ssFiltroStatus!=='all' && (l.status||'novo')!==_ssFiltroStatus) return false;
+    if(_ssFiltroStatus==='all' && (l.status||'')==='arquivado') return false; // arquivados: só no filtro "Arquivado"
     if(_ssBusca){ var b=_ssBusca.toLowerCase(); if(!((l.dono||'').toLowerCase().includes(b)||(l.loja||'').toLowerCase().includes(b)||(l.igDono||'').toLowerCase().includes(b)||(l.igLoja||'').toLowerCase().includes(b))) return false; }
     return true;
   });
-  function cnt(nome){ return todos.filter(function(l){return (l.responsavel||'')===nome;}).length; }
+  function cnt(nome){ return todos.filter(function(l){return (l.responsavel||'')===nome && (l.status||'')!=='arquivado';}).length; }
   function card(lbl,val,cor,sub){return '<div style="flex:1;min-width:130px;background:var(--card2);border:1px solid var(--border);border-radius:14px;padding:16px 18px;"><div style="font-size:11px;color:var(--muted);text-transform:uppercase;letter-spacing:.5px;">'+lbl+'</div><div style="font-family:var(--font-bn),sans-serif;font-size:28px;color:'+(cor||'var(--white)')+';margin-top:4px;">'+val+'</div>'+(sub?'<div style="font-size:11px;color:var(--muted);margin-top:2px;">'+sub+'</div>':'')+'</div>';}
   var meuN=cnt(eu), joaoN=cnt('João'), lucasN=cnt('Lucas');
   var H='<div class="page active"><div style="max-width:1150px;margin:0 auto;">';
@@ -36108,6 +36109,8 @@ function renderSocialSelling(){
      '<div style="display:flex;gap:8px;flex-wrap:wrap;">'+
      '<button onclick="abrirNovoSS()" class="btn" style="background:var(--purple);color:#fff;border:none;padding:9px 18px;border-radius:9px;font-size:13px;font-weight:700;cursor:pointer;"><i class="ti ti-plus"></i> Novo lead</button>'+
      '<button onclick="abrirImportarSS()" class="btn btn-outline" style="font-size:13px;padding:9px 16px;"><i class="ti ti-upload"></i> Importar lista</button>'+
+     '<button onclick="ssAbrirDespedida()" class="btn btn-outline" style="font-size:13px;padding:9px 16px;" title="Mandar mensagem de despedida e arquivar quem está em cadência"><i class="ti ti-archive"></i> Encerrar em cadência</button>'+
+     '<button onclick="_ssFiltroStatus=\'arquivado\';_ssView=\'carteira\';_ssRerender();" class="btn btn-outline" style="font-size:13px;padding:9px 16px;"><i class="ti ti-box"></i> Ver arquivados</button>'+
      '</div></div>';
   H+='<div style="display:flex;gap:12px;flex-wrap:wrap;margin-bottom:16px;">'+
      (gestor
@@ -36247,6 +36250,39 @@ function ssRespondeuSS(id){ var l=ssLeads[id]; if(!l)return; l.status='conversa'
 function ssConcluirPassoConv(id,dia){ var l=ssLeads[id]; if(!l)return; l.cadenciaConv=l.cadenciaConv||{start:_ssToday(),done:{},doneAt:{}}; l.cadenciaConv.done=l.cadenciaConv.done||{}; l.cadenciaConv.doneAt=l.cadenciaConv.doneAt||{}; l.cadenciaConv.done[dia]=true; l.cadenciaConv.doneAt[dia]=new Date().toISOString(); l.updatedAt=Date.now(); var db=_ssDb(); if(db)try{db.ref('social_selling/leads/'+id).update({cadenciaConv:l.cadenciaConv,updatedAt:l.updatedAt});}catch(e){} _ssRerender(); }
 function ssEncerrarSS(id){ var l=ssLeads[id]; if(!l)return; if(!confirm('Encerrar o acompanhamento de '+(l.dono||l.loja||'')+'? (vai pra Descartado)'))return; l.status='descartado'; l.updatedAt=Date.now(); var db=_ssDb(); if(db)try{db.ref('social_selling/leads/'+id).update({status:'descartado',updatedAt:l.updatedAt});}catch(e){} _ssReunClose&&_ssReunClose(); _ssDetClose(); _ssRerender(); }
 function _ssDetClose(){var el=document.getElementById('modal-ss-det');if(el)el.remove();}
+// ===== Arquivar / despedida (social selling) =====
+var SS_MSG_DESPEDIDA="{nome}, passando pra te dar um retorno: vou pausar meus contatos por aqui por enquanto, pra não ficar te enchendo 🙏 Mas sigo à disposição — quando quiser trocar uma ideia sobre o seu delivery, é só me chamar aqui. Sucesso e sigo acompanhando seu trabalho! 👊";
+function ssArquivarSS(id,despedida){ var l=ssLeads[id]; if(!l)return; var now=Date.now(); var upd={status:'arquivado',statusAntesArquivar:(l.status||'novo'),arquivadoAt:now,arquivadoPor:_ssMeuNome(),updatedAt:now}; if(despedida){upd.despedidaEnviadaAt=now;} Object.assign(l,upd); var db=_ssDb(); if(db)try{db.ref('social_selling/leads/'+id).update(upd);}catch(e){} }
+function ssDesarquivarSS(id){ var l=ssLeads[id]; if(!l)return; var back=l.statusAntesArquivar||'novo'; if(back==='cadencia'){ back='novo'; } var now=Date.now(); var upd={status:back,desarquivadoAt:now,updatedAt:now}; Object.assign(l,upd); var db=_ssDb(); if(db)try{db.ref('social_selling/leads/'+id).update(upd);}catch(e){} _ssRerender(); }
+function _ssDespedidaLista(){ var gestor=_ssIsGestor(), eu=_ssMeuNome(); return _ssList().filter(function(l){ if((l.status||'')!=='cadencia') return false; if(!gestor && (l.responsavel||'')!==eu) return false; if(gestor && _ssFiltroResp!=='all'){ var r=(_ssFiltroResp==='meus')?eu:_ssFiltroResp; if((l.responsavel||'')!==r) return false; } return true; }); }
+function ssAbrirDespedida(){
+  var ex=document.getElementById('modal-ss-desp'); if(ex) ex.remove();
+  var lista=_ssDespedidaLista();
+  var tpl=window._ssMsgDesp||SS_MSG_DESPEDIDA;
+  var H='<div class="modal-ov active" id="modal-ss-desp" onclick="if(event.target===this)this.remove()"><div class="modal-box" style="max-width:760px;width:96vw;max-height:90vh;overflow:auto;">'+
+    '<div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:6px;"><div style="font-size:17px;font-weight:800;color:var(--white);">👋 Encerrar quem está em cadência ('+lista.length+')</div><button onclick="document.getElementById(\'modal-ss-desp\').remove()" style="background:none;border:none;color:var(--muted);font-size:20px;cursor:pointer;">×</button></div>'+
+    '<div style="font-size:12px;color:var(--muted);margin-bottom:12px;">Copie a mensagem, mande no Direct e clique em <b>Enviei · arquivar</b>. Arquivado sai das tarefas e da carteira (fica em <b>Ver arquivados</b>). Respeita o filtro de vendedor da carteira.</div>'+
+    '<label class="f-label">Mensagem de despedida (use {nome})</label>'+
+    '<textarea id="ss-desp-tpl" class="f-input" rows="3" style="width:100%;font-family:inherit;" onchange="window._ssMsgDesp=this.value;ssAbrirDespedida();">'+esc(tpl)+'</textarea>';
+  if(!lista.length){ H+='<div style="padding:18px;text-align:center;color:var(--muted);">Ninguém em cadência agora.</div>'; }
+  else{
+    H+='<div style="display:flex;justify-content:flex-end;margin:10px 0;"><button onclick="ssArquivarTodosDespedida()" class="btn btn-outline" style="font-size:12px;padding:7px 12px;color:var(--muted);">Arquivar todos ('+lista.length+') sem mandar mensagem</button></div>';
+    lista.forEach(function(l){ var ig=_ssNormIg(l.igDono||l.igLoja); var msg=_ssRenderTexto(tpl,l);
+      H+='<div id="ss-desp-row-'+l._id+'" style="background:var(--card2);border:1px solid var(--border);border-radius:10px;padding:12px 14px;margin-bottom:10px;">'+
+        '<div style="display:flex;justify-content:space-between;gap:8px;flex-wrap:wrap;margin-bottom:8px;"><div><b style="color:var(--white);">'+esc(l.dono||l.loja||'')+'</b>'+(l.loja?'<span style="color:var(--muted);font-size:12px;"> · '+esc(l.loja)+'</span>':'')+(ig?'<span style="color:var(--muted);font-size:12px;"> · @'+esc(ig)+'</span>':'')+'</div><span style="font-size:11px;color:var(--muted);">'+esc(l.responsavel||'')+'</span></div>'+
+        '<div id="ss-desp-msg-'+l._id+'" style="background:var(--card);border:1px solid var(--border);border-radius:8px;padding:10px 12px;font-size:13px;color:var(--silver);white-space:pre-wrap;line-height:1.5;">'+esc(msg)+'</div>'+
+        '<div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:8px;">'+
+          '<button onclick="(function(b){var t=document.getElementById(\'ss-desp-msg-'+l._id+'\').textContent;try{navigator.clipboard.writeText(t);}catch(e){}b.textContent=\'✓ Copiado\';})(this)" class="btn btn-outline" style="font-size:12px;padding:6px 12px;">📋 Copiar</button>'+
+          (ig?'<a href="'+_ssIgUrl(ig)+'" target="_blank" class="btn" style="background:#c084fc;color:#fff;border:none;font-size:12px;padding:6px 12px;border-radius:7px;text-decoration:none;">📲 Abrir IG</a>':'')+
+          '<button onclick="ssArquivarSS(\''+l._id+'\',true);var r=document.getElementById(\'ss-desp-row-'+l._id+'\');if(r)r.remove();_ssRerender();" class="btn" style="background:#22c55e;color:#061;border:none;font-size:12px;padding:6px 12px;border-radius:7px;cursor:pointer;">✓ Enviei · arquivar</button>'+
+        '</div></div>';
+    });
+  }
+  H+='</div></div>';
+  document.body.insertAdjacentHTML('beforeend',H);
+}
+function ssArquivarTodosDespedida(){ var lista=_ssDespedidaLista(); if(!lista.length)return; if(!confirm('Arquivar '+lista.length+' lead(s) em cadência SEM marcar despedida enviada? Eles saem das tarefas e ficam em "Ver arquivados".'))return; lista.forEach(function(l){ ssArquivarSS(l._id,false); }); var m=document.getElementById('modal-ss-desp'); if(m)m.remove(); _ssRerender(); }
+
 // Painel de detalhes do lead: status, cadência, se respondeu — e ações (iniciar, respondeu, agendar, editar, encerrar)
 function abrirSSDetalhe(id){
   var l=ssLeads[id]; if(!l)return;
@@ -36288,7 +36324,8 @@ function abrirSSDetalhe(id){
         ((st==='novo'||st==='cadencia')?'<button onclick="ssRespondeuSS(\''+id+'\');_ssDetClose();" class="btn btn-outline" style="font-size:12px;padding:7px 12px;color:#f59e0b;border-color:rgba(245,158,11,.4);">💬 Respondeu</button>':'')+
         ((st!=='reuniao'&&st!=='cliente')?'<button onclick="_ssDetClose();ssMarcarReuniaoSS(\''+id+'\');" class="btn" style="background:#22c55e;color:#061;border:none;font-size:12px;padding:7px 12px;border-radius:7px;cursor:pointer;">📅 Agendar reunião</button>':'<button onclick="_ssDetClose();ssMarcarReuniaoSS(\''+id+'\');" class="btn btn-outline" style="font-size:12px;padding:7px 12px;">📅 Reagendar / completar dados</button>')+
         '<button onclick="_ssDetClose();abrirNovoSS(\''+id+'\');" class="btn btn-outline" style="font-size:12px;padding:7px 12px;"><i class="ti ti-pencil"></i> Editar</button>'+
-        ((st!=='descartado')?'<button onclick="ssEncerrarSS(\''+id+'\')" class="btn btn-outline" style="font-size:12px;padding:7px 12px;color:var(--muted);">Encerrar</button>':'')+
+        ((st!=='descartado'&&st!=='arquivado')?'<button onclick="ssEncerrarSS(\''+id+'\')" class="btn btn-outline" style="font-size:12px;padding:7px 12px;color:var(--muted);">Encerrar</button>':'')+
+        ((st!=='arquivado')?'<button onclick="ssArquivarSS(\''+id+'\',false);_ssDetClose();" class="btn btn-outline" style="font-size:12px;padding:7px 12px;color:var(--muted);"><i class="ti ti-archive"></i> Arquivar</button>':'<button onclick="ssDesarquivarSS(\''+id+'\');_ssDetClose();" class="btn btn-outline" style="font-size:12px;padding:7px 12px;color:var(--purple3);border-color:var(--purple);"><i class="ti ti-archive-off"></i> Desarquivar</button>')+
       '</div>'+
     '</div></div>';
   document.body.insertAdjacentHTML('beforeend',html);
