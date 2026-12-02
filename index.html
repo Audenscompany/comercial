@@ -30439,6 +30439,7 @@ function renderVendas(){
   var _todasDedup=[];
   todasVendas.forEach(function(v){
     if(v.fu&&v.fu._segundaLoja){_todasDedup.push(v);return;}
+    if(v.m&&v.m._novaLoja){_todasDedup.push(v);return;} // nova loja de cliente da casa = venda separada
     var tel=((v.m&&v.m.tel)||v.fu.tel||'').replace(/\D/g,'');
     var key=tel?tel.slice(-10):'';
     if(!key||key.length<8){_todasDedup.push(v);return;}
@@ -30450,6 +30451,12 @@ function renderVendas(){
       var existIdx=_telDedup[key];
       var isSynExist=!!(_todasDedup[existIdx].fu._assinaturaSync||_todasDedup[existIdx].fu._contratoSync);
       if(!isSynNew&&isSynExist)_todasDedup[existIdx]=v; // real substitui sintético
+      else if(!isSynNew&&!isSynExist){
+        // duas vendas REAIS do mesmo telefone: só é duplicata se for o mesmo fechamento (mesma data de início e valor)
+        var _ex=_todasDedup[existIdx].fu||{}, _nv=v.fu||{};
+        var _mesmo=(String(_ex.dataInicio||'')===String(_nv.dataInicio||''))&&((parseFloat(_ex.contrato)||0)===(parseFloat(_nv.contrato)||0));
+        if(!_mesmo)_todasDedup.push(v); // renovação + nova venda, etc.: contam as duas
+      }
       // else: mantém o existente (real prioritário; empate→primeiro)
     }
   });
@@ -30788,6 +30795,7 @@ function renderVendas(){
       '<button onclick="abrirVendasExcluidas()" title="Ver e restaurar vendas que foram excluídas" style="background:rgba(255,255,255,0.07);border:1px solid var(--border);border-radius:8px;padding:7px 14px;color:var(--white);font-size:12px;cursor:pointer;"><i class="ti ti-trash-off"></i> Excluídas</button>'+
       '<button onclick="exportarVendas()" style="background:rgba(255,255,255,0.07);border:1px solid var(--border);border-radius:8px;padding:7px 14px;color:var(--white);font-size:12px;cursor:pointer;"><i class="ti ti-download"></i> Exportar</button>'+
       '<button onclick="abrirRegistrarRenovacao()" style="background:rgba(96,165,250,0.15);border:1px solid rgba(96,165,250,0.4);border-radius:8px;padding:8px 16px;color:#60a5fa;font-size:13px;font-weight:700;cursor:pointer;"><i class="ti ti-refresh-dot"></i> Registrar renovação</button>'+
+      '<button onclick="abrirRegistrarRenovacao(\'loja\')" title="Cliente da casa fechando mais uma loja" style="background:rgba(34,197,94,0.12);border:1px solid rgba(34,197,94,0.4);border-radius:8px;padding:8px 16px;color:#22c55e;font-size:13px;font-weight:700;cursor:pointer;"><i class="ti ti-building-store"></i> Nova loja</button>'+
       '<button onclick="abrirRegistrarVenda()" style="background:var(--purple3);border:none;border-radius:8px;padding:8px 18px;color:#fff;font-size:13px;font-weight:700;cursor:pointer;box-shadow:0 0 20px rgba(123,47,255,0.4);"><i class="ti ti-plus"></i> Registrar venda</button>'+
     '</div></div>'+
     // KPIs
@@ -31110,7 +31118,9 @@ function alterarStatusVenda(fid){
 
 function abrirRegistrarVenda(){showSheetToast('Para registrar uma venda, abra uma reunião realizada e clique em "Resultado".',false);}
 // ===== REGISTRAR RENOVAÇÃO (venda de renovação, sem reunião) =====
-function abrirRegistrarRenovacao(){
+function abrirRegistrarRenovacao(modo){
+  window._renovModo=(modo==='loja')?'loja':'renov';
+  var _isLoja=(window._renovModo==='loja');
   // datalist com clientes já existentes (nome) pra facilitar
   var nomes={}; try{ (window._vendasDataCache||[]).forEach(function(v){var n=(v.fu&&v.fu.nome)||(v.m&&v.m.nome)||'';if(n)nomes[n]=1;}); }catch(e){}
   try{ Object.keys(kanbanData||{}).forEach(function(k){var e=kanbanData[k];if(e&&e.nome&&(e.status==='fechado'||e.status==='cliente'))nomes[e.nome]=1;}); }catch(e){}
@@ -31118,9 +31128,9 @@ function abrirRegistrarRenovacao(){
   var respOpts=CLOSERS.map(function(c){return '<option value="'+c+'"'+((CU&&CU.closer===c)?' selected':'')+'>'+c+'</option>';}).join('');
   var html='<div class="modal-ov active" id="modal-renov" onclick="if(event.target===this)_renovClose()">'+
     '<div class="modal-box" style="max-width:440px;">'+
-      '<div class="modal-hd"><div class="modal-title"><i class="ti ti-refresh-dot" style="color:#60a5fa;"></i> Registrar renovação</div><button class="modal-close" onclick="_renovClose()">×</button></div>'+
+      '<div class="modal-hd"><div class="modal-title">'+(_isLoja?'<i class="ti ti-building-store" style="color:#22c55e;"></i> Nova loja (cliente da casa)':'<i class="ti ti-refresh-dot" style="color:#60a5fa;"></i> Registrar renovação')+'</div><button class="modal-close" onclick="_renovClose()">×</button></div>'+
       '<div style="padding:20px;">'+
-        '<div style="font-size:12px;color:var(--muted);margin-bottom:14px;">Renovação de cliente atual. Vai abrir o fechamento já marcado como <b>Renovação</b> — você preenche plano, valor e gera o contrato normalmente.</div>'+
+        (_isLoja?'<div style="font-size:12px;color:var(--muted);margin-bottom:14px;">Cliente que já é da casa fechando <b>mais uma loja</b>. Vai abrir um fechamento NOVO (separado da venda que ele já tem) — preencha o nome/CNPJ da nova loja, plano e valor e gere o contrato. Conta como venda à parte.</div>':'<div style="font-size:12px;color:var(--muted);margin-bottom:14px;">Renovação de cliente atual. Vai abrir o fechamento já marcado como <b>Renovação</b> — você preenche plano, valor e gera o contrato normalmente.</div>')+
         '<label class="f-label">Cliente / Empresa</label><input class="f-input" id="renov-nome" list="renov-dl" placeholder="Nome do cliente" style="margin-bottom:12px;"><datalist id="renov-dl">'+dl+'</datalist>'+
         '<div class="modal-grid2">'+
           '<div><label class="f-label">Telefone (opcional)</label><input class="f-input" id="renov-tel" placeholder="DDD + número" style="margin-bottom:0;"></div>'+
@@ -31148,8 +31158,9 @@ function _confirmarRenovacao(){
   try{ Object.keys(kanbanData||{}).forEach(function(k){var e=kanbanData[k];if(!e)return;var t=(e.telefone||'').replace(/\D/g,'');if((telRaw&&t&&(t===telRaw||t.endsWith(telRaw)||telRaw.endsWith(t)))||(!telRaw&&e.nome===nome))kkey=kkey||k;}); }catch(e){}
   var kb=kkey?kanbanData[kkey]:{};
   var now=new Date();
-  var synId='renov_'+(telRaw||('x'+Date.now()))+'_'+Date.now();
-  var synMeeting={id:synId,tel:telRaw||((kb&&kb.telefone)||''),nome:nome,responsavel:resp,sdrName:(kb&&kb.sdr)||'',sdr:(kb&&kb.sdr)||'',origem:'Renovação',dtISO:now.toISOString(),dtDisplay:now.toLocaleDateString('pt-BR')+' '+now.toLocaleTimeString('pt-BR',{hour:'2-digit',minute:'2-digit'}),status:'done',kanbanKey:kkey||'',faturamentoLead:(kb&&kb.faturamento)||'',_sintetico:true,_vendaDireta:true,_renovacao:true};
+  var _isLojaR=(window._renovModo==='loja');
+  var synId=(_isLojaR?'loja_':'renov_')+(telRaw||('x'+Date.now()))+'_'+Date.now();
+  var synMeeting={id:synId,tel:telRaw||((kb&&kb.telefone)||''),nome:nome,responsavel:resp,sdrName:(kb&&kb.sdr)||'',sdr:(kb&&kb.sdr)||'',origem:(_isLojaR?'Nova loja (cliente da casa)':'Renovação'),dtISO:now.toISOString(),dtDisplay:now.toLocaleDateString('pt-BR')+' '+now.toLocaleTimeString('pt-BR',{hour:'2-digit',minute:'2-digit'}),status:'done',kanbanKey:kkey||'',faturamentoLead:(kb&&kb.faturamento)||'',_sintetico:true,_vendaDireta:true,_renovacao:!_isLojaR,_novaLoja:_isLojaR};
   meetings[synId]=synMeeting; try{saveMeetingFB(synId,synMeeting);}catch(_){}
   _renovClose();
   openFollowup(synMeeting,false);
@@ -31157,9 +31168,9 @@ function _confirmarRenovacao(){
     try{ selectComp('sim'); }catch(_){}
     try{ selectFU('sim'); }catch(_){}
     setTimeout(function(){
-      var tv=document.getElementById('fu-tipovenda'); if(tv)tv.value='renovacao';
-      var ct=document.getElementById('fu-contratante'); if(ct&&!ct.value)ct.value=nome;
-      var dc=document.getElementById('fu-cnpj'); if(dc&&!dc.value&&kb&&kb.cnpj)dc.value=_cnpjLimpo(kb.cnpj)||'';
+      var tv=document.getElementById('fu-tipovenda'); if(tv)tv.value=(_isLojaR?'novo':'renovacao');
+      var ct=document.getElementById('fu-contratante'); if(ct&&!ct.value&&!_isLojaR)ct.value=nome;
+      var dc=document.getElementById('fu-cnpj'); if(dc&&!dc.value&&kb&&kb.cnpj&&!_isLojaR)dc.value=_cnpjLimpo(kb.cnpj)||'';
     },120);
   },120);
 }
