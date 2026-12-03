@@ -35020,7 +35020,14 @@ function renderFria(){
      '<label style="font-size:12px;color:var(--muted);">Prioridade desta leva:</label>'+
      '<select id="fria-import-prio" style="background:var(--card);border:1px solid var(--border);border-radius:8px;color:var(--white);padding:7px 10px;font-size:12px;"><option value="0">0 — dispara primeiro (ex: DDD 31)</option><option value="1">1 — depois (ex: casa dos 30)</option><option value="2">2 — por último (resto)</option><option value="3">3</option></select>'+
      '<button onclick="friaImport()" class="btn" style="background:var(--purple);color:#fff;border:none;padding:9px 18px;border-radius:9px;font-size:13px;font-weight:700;cursor:pointer;">Importar lista</button>'+
-     '<span id="fria-import-st" style="font-size:12px;color:var(--muted);"></span></div></div>';
+     '<span id="fria-import-st" style="font-size:12px;color:var(--muted);"></span></div>'+
+     '<div style="margin-top:14px;padding-top:14px;border-top:1px dashed var(--border);">'+
+       '<div style="font-size:12px;color:var(--muted);margin-bottom:8px;">Ou importe um <b>arquivo CSV</b> (colunas <b>tel</b>/telefone e <b>nome</b>; a coluna <b>campanha</b> é usada se existir). A prioridade escolhida acima vale pra essa leva.</div>'+
+       '<div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap;">'+
+         '<input type="text" id="fria-csv-camp" placeholder="Nome da leva (ex.: lista fria dez/26)" class="f-input" style="width:240px;margin:0;padding:7px 10px;">'+
+         '<label class="btn btn-outline" style="font-size:13px;padding:8px 16px;cursor:pointer;margin:0;"><i class="ti ti-file-upload"></i> Importar CSV<input type="file" accept=".csv,text/csv" style="display:none;" onchange="friaImportCsv(this)"></label>'+
+         '<span id="fria-csv-st" style="font-size:12px;color:var(--muted);"></span>'+
+       '</div></div></div>';
   // Mensagens
   H+='<div style="background:var(--card2);border:1px solid var(--border);border-radius:14px;padding:18px 20px;margin-bottom:16px;">'+
      '<div style="font-family:var(--font-bn),sans-serif;font-size:15px;color:var(--white);margin-bottom:4px;">2 · Sequência de mensagens</div>'+
@@ -36712,6 +36719,40 @@ async function friaImport(){
     if(ta) ta.value='';
     friaLoadStats();
   }catch(e){ if(st){st.style.color='var(--red)';st.textContent='Erro: '+e.message;} }
+}
+
+// Importa um CSV (ex.: lista_fria_limpa.csv: nome,tel,loja,email,assinatura,campanha) pra Prospecção Fria.
+// Lê o cabeçalho, acha as colunas de telefone/nome/campanha e manda em blocos de 2000 pro /fria-import (pula duplicados).
+async function friaImportCsv(input){
+  var st=document.getElementById('fria-csv-st'); var f=input&&input.files&&input.files[0]; if(!f) return;
+  function msg(t,c){ if(st){ st.style.color=c||'var(--muted)'; st.innerHTML=t; } }
+  try{
+    var txt=await f.text(); txt=txt.replace(/^﻿/,'');
+    var linhas=txt.split(/\r?\n/).filter(function(l){return l.trim();});
+    if(linhas.length<2){ msg('Arquivo vazio.','var(--amber)'); return; }
+    var sep=(linhas[0].split(';').length>linhas[0].split(',').length)?';':',';
+    var head=parseCSVLine(linhas[0],sep).map(function(x){return String(x||'').trim().toLowerCase();});
+    function col(re){ for(var i=0;i<head.length;i++){ if(re.test(head[i])) return i; } return -1; }
+    var iTel=col(/^(tel|telefone|phone|celular|whatsapp|numero|número|fone)$/), iNome=col(/^(nome|name|cliente|contato)$/), iCamp=col(/^campanha$/);
+    if(iTel<0){ msg('Não achei a coluna de telefone (tel/telefone).','var(--red)'); return; }
+    var _prio=parseInt((document.getElementById('fria-import-prio')||{}).value||'0',10)||0;
+    var leva=((document.getElementById('fria-csv-camp')||{}).value||'').trim()||f.name.replace(/\.csv$/i,'');
+    var lista=[];
+    for(var k=1;k<linhas.length;k++){
+      var c=parseCSVLine(linhas[k],sep); var tel=String(c[iTel]||'').replace(/\D/g,''); if(tel.length<10) continue;
+      lista.push({tel:tel, nome:(iNome>=0?String(c[iNome]||'').trim():''), campanha:((iCamp>=0&&String(c[iCamp]||'').trim())||leva), prio:_prio});
+    }
+    if(!lista.length){ msg('Nenhum telefone válido.','var(--amber)'); return; }
+    if(!confirm('Importar '+lista.length+' contato(s) de "'+f.name+'" na Prospecção Fria (prioridade '+_prio+', leva "'+leva+'")? Duplicados são ignorados.')){ input.value=''; return; }
+    var tot={importados:0,duplicados:0,invalidos:0};
+    for(var i=0;i<lista.length;i+=2000){
+      msg('<i class="ti ti-loader"></i> '+Math.min(i+2000,lista.length)+'/'+lista.length+'…');
+      var r=await fetch(RECEBERLEAD_URL+'/fria-import?secret='+WEBHOOK_SECRET,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({lista:lista.slice(i,i+2000)})});
+      var j=await r.json(); if(j&&j.ok){ tot.importados+=j.importados||0; tot.duplicados+=j.duplicados||0; tot.invalidos+=j.invalidos||0; } else { throw new Error((j&&j.error)||('HTTP '+r.status)); }
+    }
+    msg('✓ '+tot.importados+' importados · '+tot.duplicados+' duplicados · '+tot.invalidos+' inválidos.','#22c55e');
+    input.value=''; try{ friaLoadStats(); }catch(e){}
+  }catch(e){ msg('Erro: '+e.message,'var(--red)'); }
 }
 async function friaSaveMsgs(){
   var st=document.getElementById('fria-msg-st');
