@@ -5015,7 +5015,7 @@ async function handleCriarGrupo(req, res) {
     var r = await fetch(url, { method: "POST", headers: zapiHeaders(), body: JSON.stringify({ autoInvite: autoInvite, groupName: nome, phones: phones }) });
     var j = await r.json().catch(function () { return {}; });
     var gid = (j && (j.phone || j.id || j.groupId)) || "";
-    var fotoOk = false, msgOk = false;
+    var fotoOk = false, msgOk = false, adminOk = false, admins = [];
     if (gid) {
       // Dá um tempo pro grupo "assentar" antes de setar foto e mandar a saudação (senão a Z-API falha).
       await new Promise(function (ok) { setTimeout(ok, 3500); });
@@ -5030,8 +5030,17 @@ async function handleCriarGrupo(req, res) {
       if (b.mensagem) {
         try { await enviarMensagemWhatsapp(gid, String(b.mensagem)); msgOk = true; } catch (e) {}
       }
+      // Promove a ADMIN do grupo quem veio em b.admins (ex.: Arthur). Só quem já é participante.
+      (Array.isArray(b.admins) ? b.admins : []).forEach(function (t) { var p = toWhatsappPhone(t); if (p && phones.indexOf(p) >= 0 && admins.indexOf(p) < 0) admins.push(p); });
+      if (admins.length) {
+        try {
+          var ar = await fetch("https://api.z-api.io/instances/" + ZAPI_INSTANCE_ID + "/token/" + ZAPI_TOKEN + "/add-admin",
+            { method: "POST", headers: zapiHeaders(), body: JSON.stringify({ groupId: gid, phones: admins }) });
+          var aj = await ar.json().catch(function () { return {}; }); adminOk = !!(aj && (aj.value === true || aj.success === true)) && !(aj && aj.error);
+        } catch (e) {}
+      }
     }
-    return res.status(200).json({ ok: !!gid, group: gid, invitationLink: (j && (j.invitationLink || j.invitation_link)) || "", membros: phones.length, fotoOk: fotoOk, msgOk: msgOk, autoInvite: autoInvite, zapi: j });
+    return res.status(200).json({ ok: !!gid, group: gid, invitationLink: (j && (j.invitationLink || j.invitation_link)) || "", membros: phones.length, fotoOk: fotoOk, msgOk: msgOk, adminOk: adminOk, admins: admins || [], autoInvite: autoInvite, zapi: j });
   } catch (e) { return res.status(200).json({ ok: false, error: String((e && e.message) || e) }); }
 }
 // ===== CONTEÚDO DIÁRIO (Instagram) — grava SÓ em /audens/daily/{YYYY-MM-DD} =====
