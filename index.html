@@ -1704,7 +1704,7 @@ function abrirDetalheKanban(key){
 
   var leadTag=getLeadTag(e.faturamento);
   var _statusLabel={'novo':'Novo Lead','contatado':'Contatado','reuniao':'Reunião Agendada',
-    'recuperacao':'Recuperação','fechado':'Fechado','vivendo':'Vivendo','captura':'Captura de conteúdo','arquivado':'Arquivado'}[e.status||'novo']||(e.status||'Novo Lead');
+    'recuperacao':'Recuperação','fechado':'Fechado','vivendo':'Vivendo','captura':'Captura de conteúdo','cadencia':'Cadência','arquivado':'Arquivado'}[e.status||'novo']||(e.status||'Novo Lead');
 
   var _fuHtml='';
   if(fuData){
@@ -1762,7 +1762,7 @@ function abrirDetalheKanban(key){
       row('ad-2','Anúncio (Ad)',_adNome||'(sem anúncio)',_adNome?_adNome:'<span style="color:var(--amber);">(sem anúncio — não veio na URL da LP)</span>')+
       row('speakerphone','Campanha',e.campanha)+
       row('map-pin','Cidade / Estado',e.cidade?(e.cidade+(e.estado?' – '+e.estado:'')):null)+
-      row('source-code','Origem',e.origem)+
+      row('source-code','Origem',(e.origem||'')+((typeof _cadOrigemLabel==='function'&&_cadOrigemLabel(e.cadenciaOrigem))?' › '+_cadOrigemLabel(e.cadenciaOrigem):''))+
       row('id-badge-2','CNPJ',e.cnpj)+
       row('user','Responsável (Closer)',e.responsavel)+
       row('users','SDR',e.sdrName||e.sdr)+
@@ -2882,6 +2882,7 @@ var KANBAN_COLS=[
   {id:'fechado',label:'Fechado',color:'gold'},
   {id:'vivendo',label:'Vivendo',color:'brand'},
   {id:'captura',label:'Capturas de conteúdo',color:'cyan'},
+  {id:'cadencia',label:'Cadência (90 dias)',color:'orange'},
   {id:'arquivado',label:'Arquivados',color:'muted'}
 ];
 // Quadro "Audens Food" (venda de cardápio) — colunas próprias
@@ -3041,7 +3042,7 @@ var _autoArqBusy=false;
 function autoArquivarLeadsAntigos(){
   if(_autoArqBusy)return; if(!fbDb && !initFirebase())return;
   if(typeof kanbanData==='undefined'||!kanbanData)return;
-  var cutoff=5*86400000, now=Date.now(), updates={}, arq=[];
+  var cutoff=10*86400000, now=Date.now(), updates={}, arq=[];
   Object.keys(kanbanData).forEach(function(k){
     var e=kanbanData[k]; if(!e)return;
     if(e.naoArquivar===true)return; // recuperado manualmente — não re-arquivar
@@ -3049,11 +3050,12 @@ function autoArquivarLeadsAntigos(){
     if(st!=='novo'&&st!=='qualificado')return;
     // usa a mexida mais recente (criação OU última mudança de status): se foi movido
     // há pouco (ex.: acabou de ser desarquivado), reseta o relógio e não re-arquiva.
-    var ca=Math.max(e._createdAt||0, e.statusAt||0); if(!ca)return;
+    var ca=e._createdAt||e.statusAt||0; if(!ca)return; // conta desde a chegada do lead
+    if(e.asaasCustomerId||e.asaasStatus||e.cnpj||e.semAutomacao===true)return; // cliente/sem automação: não mexe
     if(now-ca<=cutoff)return;
-    e.status='arquivado'; e.statusAt=now;
-    var _sh=e.statusHistory||{}; _sh['arquivado']=now; e.statusHistory=_sh;
-    updates['kanban/'+k+'/status']='arquivado';
+    e.status='cadencia'; e.statusAt=now;
+    var _sh=e.statusHistory||{}; _sh['cadencia']=now; e.statusHistory=_sh;
+    updates['kanban/'+k+'/status']='cadencia';
     updates['kanban/'+k+'/statusAt']=now;
     updates['kanban/'+k+'/statusHistory']=_sh;
     arq.push(k);
@@ -3062,7 +3064,7 @@ function autoArquivarLeadsAntigos(){
     _autoArqBusy=true;
     try{ fbDb.ref().update(updates); }catch(e){}
     try{ localStorage.setItem('audens_kanban',JSON.stringify(kanbanData)); }catch(e){}
-    arq.forEach(function(k){ try{_arquivarLeadCadencia(k);}catch(e){} });
+    // não chama _arquivarLeadCadencia: o lead segue sendo trabalhado na coluna Cadência (90 dias) pelo Lucas
     var area=document.getElementById('content'); if(area&&area.getAttribute('data-page')==='kanban') showPage('kanban');
     setTimeout(function(){_autoArqBusy=false;},1500);
   }
@@ -12017,8 +12019,11 @@ function _cadOrigemVal(m){
   if(!v&&m.kanbanKey&&typeof kanbanData!=='undefined'&&kanbanData[m.kanbanKey])v=kanbanData[m.kanbanKey].cadenciaOrigem||'';
   return v;
 }
+function _cadOrigemLabel(v){return {lead:'Cadência',cadencia90:'Cadência 90 dias',reativacao:'Reativação',noshow:'Recuperação No-show',fria:'Prospecção fria'}[v]||'';}
 function _cadOrigemBadge(m){
   var v=_cadOrigemVal(m);
+  if(v==='lead')return '<span style="font-size:9px;color:#38bdf8;background:rgba(56,189,248,0.14);padding:1px 7px;border-radius:8px;white-space:nowrap;font-weight:600;">\uD83D\uDD01 Veio da Cadência</span>'+(m.agendadoPorLucas?' <span style="font-size:9px;color:#34d399;background:rgba(52,211,153,0.14);padding:1px 7px;border-radius:8px;white-space:nowrap;font-weight:600;">\uD83E\uDD16 Lucas</span>':'');
+  if(v==='cadencia90')return '<span style="font-size:9px;color:#fb923c;background:rgba(251,146,60,0.14);padding:1px 7px;border-radius:8px;white-space:nowrap;font-weight:600;">\u23F3 Cadência 90 dias</span>'+(m.agendadoPorLucas?' <span style="font-size:9px;color:#34d399;background:rgba(52,211,153,0.14);padding:1px 7px;border-radius:8px;white-space:nowrap;font-weight:600;">\uD83E\uDD16 Lucas</span>':'');
   if(v==='noshow')return '<span style="font-size:9px;color:#a78bfa;background:rgba(167,139,250,0.14);padding:1px 7px;border-radius:8px;white-space:nowrap;font-weight:600;">\uD83D\uDD01 Recuperação No-show</span>';
   if(v==='reativacao')return '<span style="font-size:9px;color:#f59e0b;background:rgba(245,158,11,0.14);padding:1px 7px;border-radius:8px;white-space:nowrap;font-weight:600;">\u267B\uFE0F Reativação base fria</span>';
   return '';
