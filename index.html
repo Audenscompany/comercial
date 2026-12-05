@@ -32422,7 +32422,15 @@ async function _carConfirmarCalendario(){
 async function igDownloadCarZip(eventId){
   try{
     showSheetToast('Preparando ZIP...',false);
-    var data=await _carGetIDB(eventId);
+    var data=null;try{data=await _carGetIDB(eventId);}catch(e){}
+    if(!data||!data.blobs||!data.blobs.length){
+      // posts agendados pela Bia (servidor): as imagens ficam no Storage, em ev.slides
+      var _ev=null;Object.keys(_igCalendario||{}).forEach(function(k){var v=_igCalendario[k];if(v&&(k===eventId||v.localKey===eventId))_ev=v;});
+      if(_ev&&_ev.slides&&_ev.slides.length){
+        var _bl=[];for(var _i=0;_i<_ev.slides.length;_i++){var _r=await fetch(_ev.slides[_i]);_bl.push(await _r.blob());}
+        data={blobs:_bl};
+      }
+    }
     if(!data||!data.blobs||!data.blobs.length){
       showSheetToast('Slides não encontrados. Foram salvos neste dispositivo?',true);return;
     }
