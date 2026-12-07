@@ -22036,19 +22036,80 @@ async function calcSSCHistory(nivelIdx){
   }
   return out;
 }
-function buildSSCProgressHtml(hist, lv){
-  if(!hist||!hist.length||!lv||!lv.promoMeses) return '';
-  var hit=hist.filter(function(h){return h.hit;}).length, falta=Math.max(0,lv.promoMeses-hit);
+function _diasUteisRestantes(month){
+  var hoje=new Date(), cur=currentMonthStr(); if(month!==cur) return 0;
+  var y=hoje.getFullYear(), m=hoje.getMonth(), last=new Date(y,m+1,0).getDate(), n=0;
+  for(var d=hoje.getDate(); d<=last; d++){ var wd=new Date(y,m,d).getDay(); if(wd>0&&wd<6) n++; }
+  return n;
+}
+// Metas do mês + progressão de nível (Social Seller & Closer)
+function buildSSCProgressHtml(hist, lv, r, month, nivelIdx){
+  if(!lv) return '';
+  var f=function(v){return 'R$'+Math.round(v||0).toLocaleString('pt-BR');};
   var mn=['Jan','Fev','Mar','Abr','Mai','Jun','Jul','Ago','Set','Out','Nov','Dez'];
-  var cards=hist.map(function(h){var p=h.ms.split('-');return '<div style="flex:1;min-width:90px;text-align:center;padding:8px;background:rgba(0,0,0,0.25);border-radius:8px;border:1px solid rgba(255,255,255,0.06);">'+
-    '<div style="font-size:10px;color:var(--muted);">'+mn[parseInt(p[1])-1]+'/'+p[0].slice(2)+'</div>'+
-    '<div style="font-size:12px;margin-top:4px;color:'+(h.ss>=lv.metaSS?'#4ade80':'#ef4444')+';">'+h.ss+'/'+lv.metaSS+' SS</div>'+
-    '<div style="font-size:12px;color:'+(h.vendas>=lv.metaVendas?'#4ade80':'#ef4444')+';">'+h.vendas+'/'+lv.metaVendas+' vendas</div>'+
-    '<div style="font-size:15px;margin-top:4px;">'+(h.hit?'✅':'❌')+'</div></div>';}).join('');
-  return '<div class="audens-promo-progress" style="background:rgba(6,182,212,0.06);border:1.5px solid rgba(6,182,212,0.25);border-radius:12px;padding:14px 18px;margin-top:14px;">'+
-    '<div style="display:flex;justify-content:space-between;flex-wrap:wrap;gap:8px;margin-bottom:10px;"><div style="font-family:\'Barlow Condensed\',sans-serif;font-size:11px;letter-spacing:2px;text-transform:uppercase;color:var(--cyan);">PROGRESSÃO · '+esc(lv.promo)+'</div>'+
-    '<div style="font-size:13px;font-weight:700;color:'+(falta?'var(--amber)':'#4ade80')+';">'+(falta?'Falta '+falta+' mês'+(falta>1?'es':'')+' batendo as metas':'🚀 Elegível para subir de nível!')+'</div></div>'+
-    '<div style="display:flex;gap:8px;flex-wrap:wrap;">'+cards+'</div></div>';
+  var card='background:radial-gradient(120% 140% at 0% 0%,rgba(56,189,248,0.12),rgba(10,8,20,0) 55%),linear-gradient(180deg,#0f0c1d,#0a0814);border:1px solid rgba(56,189,248,0.25);border-radius:18px;padding:22px;margin-top:16px;';
+  var bar=function(lbl,icon,col,atual,meta,unid,extra,inverso){
+    var pct=meta>0?Math.min(100,Math.round(atual/meta*100)):0, ok=atual>=meta, falta=Math.max(0,meta-atual);
+    return '<div style="padding:14px 16px;border-radius:14px;background:rgba(255,255,255,0.03);border:1.5px solid '+(ok?'rgba(74,222,128,0.45)':'rgba(255,255,255,0.08)')+';">'+
+      '<div style="display:flex;justify-content:space-between;align-items:center;gap:10px;margin-bottom:8px;">'+
+        '<div style="display:flex;align-items:center;gap:8px;"><i class="ti '+icon+'" style="font-size:18px;color:'+col+';"></i><b style="color:var(--white);font-size:14px;">'+lbl+'</b></div>'+
+        '<div style="font-size:20px;font-weight:800;color:'+(ok?'#4ade80':'var(--white)')+';">'+atual+unid+' <span style="font-size:13px;color:var(--muted);font-weight:600;">/ '+meta+unid+'</span></div>'+
+      '</div>'+
+      '<div style="height:10px;border-radius:99px;background:rgba(255,255,255,0.08);overflow:hidden;"><div style="height:100%;width:'+pct+'%;border-radius:99px;background:'+(ok?'linear-gradient(90deg,#22c55e,#4ade80)':'linear-gradient(90deg,'+col+'88,'+col+')')+';"></div></div>'+
+      '<div style="display:flex;justify-content:space-between;gap:10px;margin-top:8px;font-size:12px;">'+
+        '<span style="color:'+(ok?'#4ade80':'var(--amber)')+';font-weight:700;">'+(ok?'✅ Meta batida':'Faltam '+falta+unid)+'</span>'+
+        '<span style="color:var(--muted);">'+(extra||'')+'</span>'+
+      '</div></div>';
+  };
+  var html='';
+  // ── Metas do mês ──
+  if(r){
+    var dias=_diasUteisRestantes(month), mp=String(month).split('-');
+    var vend=(r.closerUpsellQtd||0)+(r.closerPlanoQtd||0), ss=r.ssReun||0;
+    var faltaSS=Math.max(0,lv.metaSS-ss);
+    var ritmo=(dias&&faltaSS)?'≈ '+Math.ceil(faltaSS/dias*10)/10+' por dia útil ('+dias+' dias úteis)':'';
+    var pc=r.comparecimento?Math.round(r.comparecimento.pct*100):0;
+    html+='<div style="'+card+'">'+
+      '<div style="display:flex;justify-content:space-between;align-items:flex-end;flex-wrap:wrap;gap:10px;margin-bottom:14px;">'+
+        '<div><div style="font-size:12px;color:var(--cyan);text-transform:uppercase;letter-spacing:2px;">Metas do mês · '+(mn[parseInt(mp[1])-1]||'')+'/'+(mp[0]||'').slice(2)+'</div>'+
+        '<div style="font-size:22px;font-weight:800;color:var(--white);margin-top:4px;">Quanto falta para bater</div></div>'+
+        (dias?'<div style="font-size:13px;color:var(--muted);">'+dias+' dias úteis até o fim do mês</div>':'')+
+      '</div>'+
+      '<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:10px;">'+
+        bar('Reuniões de social selling','ti-brand-instagram','#38bdf8',ss,lv.metaSS,'',(ss>=lv.metaSS?'bônus de '+f(lv.bonusMeta)+' garantido':'bateu = +'+f(lv.bonusMeta))+(ritmo?' · '+ritmo:''))+
+        bar('Vendas fechadas','ti-handshake','#c4b5fd',vend,lv.metaVendas,'','conta para subir de nível')+
+        bar('Comparecimento','ti-user-check','#fde047',pc,80,'%',(r.comparecimento?r.comparecimento.realizadas+' realizadas · '+r.comparecimento.noshow+' no-show':'')+' · bateu = +'+f(JOAO_COMPAREC_BONUS))+
+      '</div></div>';
+  }
+  // ── Progressão de nível ──
+  var prox=SSC_LEVELS[nivelIdx+1];
+  html+='<div style="'+card.replace('56,189,248,0.12','139,92,246,0.14').replace('56,189,248,0.25','139,92,246,0.3')+'">';
+  if(!lv.promoMeses||!prox){
+    html+='<div style="font-size:20px;font-weight:800;color:#fbbf24;">🏆 Topo da carreira</div></div>';
+    return html;
+  }
+  var H=hist||[], hit=H.filter(function(h){return h.hit;}).length, falta=Math.max(0,lv.promoMeses-hit);
+  html+='<div style="display:flex;justify-content:space-between;align-items:flex-end;flex-wrap:wrap;gap:10px;margin-bottom:6px;">'+
+      '<div><div style="font-size:12px;color:#a78bfa;text-transform:uppercase;letter-spacing:2px;">Progressão para o próximo nível</div>'+
+      '<div style="font-size:22px;font-weight:800;color:var(--white);margin-top:4px;">'+lv.tier+' '+lv.n+' <span style="color:var(--muted);">→</span> <span style="color:#a78bfa;">'+prox.tier+' '+prox.n+'</span></div></div>'+
+      '<div style="text-align:right;"><div style="font-size:22px;font-weight:800;color:'+(falta?'var(--amber)':'#4ade80')+';">'+hit+' / '+lv.promoMeses+' meses</div>'+
+      '<div style="font-size:12px;color:var(--muted);">'+(falta?'Falta'+(falta>1?'m':'')+' '+falta+' mês'+(falta>1?'es':'')+' batendo as duas metas':'🚀 Elegível para subir!')+'</div></div>'+
+    '</div>'+
+    '<div style="font-size:12px;color:var(--muted);margin-bottom:12px;">Critério: '+esc(lv.promo)+' · bater '+lv.metaSS+' reuniões de SS <b>e</b> '+lv.metaVendas+' vendas fechadas no mesmo mês</div>';
+  if(H.length){
+    html+='<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:10px;margin-bottom:14px;">'+H.map(function(h){
+      var p=h.ms.split('-'), cur=h.ms===month;
+      var mini=function(lbl,a,m){var pc2=m?Math.min(100,Math.round(a/m*100)):0,ok=a>=m;return '<div style="margin-top:8px;"><div style="display:flex;justify-content:space-between;font-size:11px;color:var(--muted);"><span>'+lbl+'</span><b style="color:'+(ok?'#4ade80':'#f87171')+';">'+a+'/'+m+'</b></div><div style="height:6px;border-radius:99px;background:rgba(255,255,255,0.08);margin-top:3px;"><div style="height:100%;width:'+pc2+'%;border-radius:99px;background:'+(ok?'#4ade80':'#f87171')+';"></div></div></div>';};
+      return '<div style="padding:12px 14px;border-radius:12px;background:rgba(0,0,0,'+(cur?'0.4':'0.22')+');border:1.5px solid '+(h.hit?'rgba(74,222,128,0.45)':'rgba(255,255,255,'+(cur?'0.15':'0.06')+')')+';">'+
+        '<div style="display:flex;justify-content:space-between;align-items:center;"><b style="color:'+(cur?'var(--cyan)':'var(--white)')+';font-size:13px;">'+mn[parseInt(p[1])-1]+'/'+p[0].slice(2)+(cur?' ◀':'')+'</b><span style="font-size:16px;">'+(h.hit?'✅':(cur?'⏳':'❌'))+'</span></div>'+
+        mini('Reuniões SS',h.ss,lv.metaSS)+mini('Vendas fechadas',h.vendas,lv.metaVendas)+'</div>';
+    }).join('')+'</div>';
+  }
+  html+='<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px;">'+
+    [['Base','ti-currency-dollar',f(lv.base)+' → '+f(prox.base)],['Bônus meta SS','ti-gift',f(lv.bonusMeta)+' → '+f(prox.bonusMeta)],['Comissão closer','ti-percentage',Math.round(lv.closerPct*100)+'% → '+Math.round(prox.closerPct*100)+'%'],['Nova meta','ti-target',prox.metaSS+' SS · '+prox.metaVendas+' vendas']].map(function(x){
+      return '<div style="padding:12px 14px;border-radius:12px;background:rgba(139,92,246,0.08);border:1px solid rgba(139,92,246,0.25);"><div style="font-size:11px;color:var(--muted);text-transform:uppercase;letter-spacing:1px;"><i class="ti '+x[1]+'"></i> '+x[0]+'</div><div style="font-size:15px;font-weight:800;color:var(--white);margin-top:4px;">'+x[2]+'</div></div>';}).join('')+
+  '</div><div style="font-size:11px;color:var(--muted);margin-top:8px;">O que muda quando subir para '+prox.tier+' '+prox.n+'.</div></div>';
+  return html;
 }
 function _sscResultHtml(r, nivelIdx){
   var lv=SSC_LEVELS[nivelIdx]||SSC_LEVELS[0];
@@ -24741,7 +24802,7 @@ async function triggerSDRCalc(mode){
   window._lastSDRResult = r; // guarda para modal de agendamentos
   resEl.innerHTML=_joaoResultHtmlV2(r, nivelIdx, month);
   if(r.regraNova){
-    try{ var _hS=await calcSSCHistory(nivelIdx); resEl.insertAdjacentHTML('beforeend', buildSSCProgressHtml(_hS, SSC_LEVELS[nivelIdx])); }catch(e){console.warn('ssc progression',e);}
+    try{ var _hS=await calcSSCHistory(nivelIdx); resEl.insertAdjacentHTML('beforeend', buildSSCProgressHtml(_hS, SSC_LEVELS[nivelIdx], r, month, nivelIdx)); }catch(e){console.warn('ssc progression',e); resEl.insertAdjacentHTML('beforeend', buildSSCProgressHtml([], SSC_LEVELS[nivelIdx], r, month, nivelIdx));}
   } else if(lv.promoMeses>0){
     try{ var _hO=await calcSDRMetaHistory(nivelIdx); resEl.insertAdjacentHTML('beforeend', buildPromoProgressHtml(_hO, lv, month)); }catch(e){console.warn('sdr progression',e);}
   }
