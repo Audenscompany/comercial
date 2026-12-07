@@ -17577,7 +17577,7 @@ async function gerarContracheque(modo){
     html = buildCCCloser(r, mesLabel, lvNome);
   } else {
     var lv2 = SDR_LEVELS[_careerLevels.joao||0];
-    var lvNome2 = lv2 ? 'SDR '+lv2.tier+' '+lv2.n : 'SDR';
+    var lvNome2 = _joaoLvNome(_careerLevels.joao||0, month);
     html = buildCCSDR(r, mesLabel, lvNome2);
   }
 
@@ -17730,8 +17730,8 @@ function buildCCSDR(r, mesLabel, lvNome){
   var total = totalPadrao + totalSS + totalCloser;
   var _lvS = SDR_LEVELS[_careerLevels.joao||0]||SDR_LEVELS[0];
   var rowsPad = '';
-  rowsPad += '<tr><td><div class="td-label">Salário Base <span class="td-badge badge-sdr">SDR</span></div></td><td><div class="td-detail">'+lvNome+' — fixo mensal</div></td><td>—</td><td>—</td><td>'+fmt(r.base)+'</td></tr>';
-  if(r.bonusMeta>0) rowsPad += '<tr><td><div class="td-label">Bônus de Meta</div></td><td><div class="td-detail">'+(r.agendamentos||0)+' agendamentos ≥ meta</div></td><td>—</td><td>—</td><td>'+fmt(r.bonusMeta)+'</td></tr>';
+  rowsPad += '<tr><td><div class="td-label">Salário Base <span class="td-badge badge-sdr">'+(r.regraNova?'SSC':'SDR')+'</span></div></td><td><div class="td-detail">'+lvNome+' — fixo mensal</div></td><td>—</td><td>—</td><td>'+fmt(r.base)+'</td></tr>';
+  if(r.bonusMeta>0) rowsPad += '<tr><td><div class="td-label">Bônus de Meta</div></td><td><div class="td-detail">'+(r.regraNova?(r.ssReun||0)+' reuniões de social selling ≥ meta de '+(r.metaSS||0):(r.agendamentos||0)+' agendamentos ≥ meta')+'</div></td><td>—</td><td>—</td><td>'+fmt(r.bonusMeta)+'</td></tr>';
   if((r.acelerador||0)>0) rowsPad += '<tr><td><div class="td-label">Acelerador</div></td><td><div class="td-detail">Agendamentos extras acima da meta</div></td><td>'+Math.max(0,(r.agendamentos||0)-(r.metaReun||0))+'</td><td>R$ 15,00</td><td>'+fmt(r.acelerador)+'</td></tr>';
   if((r.bonusEquipe||0)>0) rowsPad += '<tr><td><div class="td-label">Bônus de Equipe</div></td><td><div class="td-detail">'+'R$'+(r.totalEquipeMrr||0).toLocaleString('pt-BR')+' de MRR da equipe (meta R$'+(20*getTicketMedio()).toLocaleString('pt-BR')+')</div></td><td>—</td><td>—</td><td>'+fmt(r.bonusEquipe)+'</td></tr>';
   if(r.regraNova&&r.comparecimento){ var _cpP=Math.round(r.comparecimento.pct*100); rowsPad += '<tr><td><div class="td-label">Bônus de Comparecimento</div></td><td><div class="td-detail">'+r.comparecimento.realizadas+' realizadas, '+r.comparecimento.noshow+' no-show = '+_cpP+'% (meta 80%)</div></td><td>—</td><td>'+fmt(JOAO_COMPAREC_BONUS)+'</td>'+((r.bonusComparecimento||0)>0?'<td>'+fmt(r.bonusComparecimento)+'</td>':'<td class="td-zero">—</td>')+'</tr>'; }
@@ -17772,7 +17772,7 @@ function buildCCSDR(r, mesLabel, lvNome){
   return '<!DOCTYPE html><html lang="pt-BR"><head><meta charset="UTF-8">'+
     '<link href="https://fonts.googleapis.com/css2?family=Syne:wght@400;600;700;800&family=DM+Mono:wght@400;500&family=DM+Sans:wght@300;400;500;600&display=swap" rel="stylesheet">'+
     '<style>'+CC_CSS+'</style></head><body><div class="page">'+
-    ccHeader('João Vitor Scalambra Braz','132.955.426-43','Março / 2026','SDR — '+lvNome, mesLabel)+
+    ccHeader('João Vitor Scalambra Braz','132.955.426-43','Março / 2026',lvNome, mesLabel)+
     '<div class="body">'+
       '<div class="section-title">📋 '+(r.regraNova?'Fixo e Bônus':'Remuneração SDR Padrão')+'</div>'+
       '<table class="pay-table"><thead><tr><th>Componente</th><th>Descrição</th><th>Qtd.</th><th>Valor Unit.</th><th>Total</th></tr></thead>'+
@@ -17793,7 +17793,7 @@ function buildCCSDR(r, mesLabel, lvNome){
           '<div class="total-ext">'+numeroExtenso(total)+'</div>'+
         '</div>'+
       '</div>'+
-    ccFooter('João Vitor Scalambra Braz','132.955.426-43','SDR '+lvNome, mesLabel,'SDR')+
+    ccFooter('João Vitor Scalambra Braz','132.955.426-43',lvNome, mesLabel,r.regraNova?'SSC':'SDR')+
     '</body></html>';
 }
 
@@ -21937,6 +21937,113 @@ var SDR_LEVELS = [
    promo:'Topo da carreira',promoMeses:0,promoJanela:0}
 ];
 
+// ---- SOCIAL SELLER & CLOSER (João, desde dez/2026) ----
+// Mesmo índice do nível salvo em _careerLevels.joao. Meta de reuniões de SS funciona como a antiga meta de agendamento:
+// bateu = bônus de meta do nível. Comissão de closer sobe por nível (closerPct). Meta de vendas fechadas = só para subir de nível.
+// Fixo em todos os níveis: 20% do MRR das vendas de SS, R$30/reunião SS,
+// upsell fechado 15% (+R$500 acima de R$15k), bônus R$600 com comparecimento >= 80%.
+var SSC_LEVELS = [
+  {tier:'Junior',tiercol:'#A05218',n:'N1',metaSS:16,bonusMeta:400,metaVendas:1,closerPct:0.06,base:2100,minG:2400,promo:'1 mês batendo as metas',promoMeses:1,promoJanela:1},
+  {tier:'Junior',tiercol:'#A05218',n:'N2',metaSS:18,bonusMeta:500,metaVendas:2,closerPct:0.07,base:2250,minG:2600,promo:'Metas em 3 dos últimos 4 meses',promoMeses:3,promoJanela:4},
+  {tier:'Junior',tiercol:'#C46A20',n:'N3',metaSS:20,bonusMeta:600,metaVendas:3,closerPct:0.08,base:2450,minG:2900,promo:'Metas em 3 dos últimos 4 meses',promoMeses:3,promoJanela:4},
+  {tier:'Pleno',tiercol:'#0B6E56',n:'N1',metaSS:23,bonusMeta:650,metaVendas:4,closerPct:0.09,base:2600,minG:3100,promo:'Metas em 3 dos últimos 4 meses',promoMeses:3,promoJanela:4},
+  {tier:'Pleno',tiercol:'#1A8A68',n:'N2',metaSS:26,bonusMeta:750,metaVendas:5,closerPct:0.10,base:2800,minG:3300,promo:'Metas em 3 dos últimos 5 meses',promoMeses:3,promoJanela:5},
+  {tier:'Pleno',tiercol:'#2AA07C',n:'N3',metaSS:29,bonusMeta:850,metaVendas:6,closerPct:0.11,base:3000,minG:3500,promo:'Metas em 4 dos últimos 6 meses',promoMeses:4,promoJanela:6},
+  {tier:'Senior',tiercol:'#2D1160',n:'N1',metaSS:32,bonusMeta:1000,metaVendas:7,closerPct:0.12,base:3200,minG:3800,promo:'Metas em 3 dos últimos 4 meses',promoMeses:3,promoJanela:4},
+  {tier:'Senior',tiercol:'#4A1C7A',n:'N2',metaSS:36,bonusMeta:1150,metaVendas:8,closerPct:0.13,base:3400,minG:4100,promo:'Metas em 4 dos últimos 6 meses',promoMeses:4,promoJanela:6},
+  {tier:'Senior',tiercol:'#6B2FA0',n:'N3',metaSS:40,bonusMeta:1350,metaVendas:10,closerPct:0.14,base:3600,minG:4400,promo:'Topo da carreira',promoMeses:0,promoJanela:0}
+];
+var SSC_NOME='Social Seller & Closer';
+function _joaoNovaFuncao(month){ return (month||currentMonthStr())>='2026-12'; }
+function _joaoLvNome(idx, month){
+  if(_joaoNovaFuncao(month)){ var l=SSC_LEVELS[idx]||SSC_LEVELS[0]; return SSC_NOME+' '+l.tier+' '+l.n; }
+  var s2=SDR_LEVELS[idx]||SDR_LEVELS[0]; return 'SDR '+s2.tier+' '+s2.n;
+}
+function buildSSCTable(){
+  var rows='';
+  var tiers=[
+    {name:'Junior', col:'linear-gradient(135deg,#7A4010,#A05218)', rows:[0,1,2]},
+    {name:'Pleno', col:'linear-gradient(135deg,#0B6E56,#1A8A68)', rows:[3,4,5]},
+    {name:'Senior', col:'linear-gradient(135deg,#2D1160,#4A1C7A)', rows:[6,7,8]}
+  ];
+  var thead="<table><thead><tr><th>Nível</th><th>Meta reuniões SS/mês</th><th>Bônus meta SS</th><th>Meta vendas fechadas/mês</th><th>Comissão closer (% MRR)</th><th>Base</th><th>Mín. garantido</th><th>Progressão</th></tr></thead><tbody>";
+  var atual=(_careerLevels&&_careerLevels.joao)||0;
+  tiers.forEach(function(t){
+    rows+="<tr><td colspan='8' style='background:"+t.col+";color:white;font-weight:700;letter-spacing:1px;text-transform:uppercase;padding:8px 14px;'>"+SSC_NOME+" "+t.name+"</td></tr>";
+    t.rows.forEach(function(ri){
+      var l=SSC_LEVELS[ri];
+      var promoHtml=l.promoMeses===0?"<span style='color:var(--amber);font-size:11px;'>🏆 Topo</span>":"<span style='color:var(--cyan);font-size:11px;'>"+l.promo+"</span>";
+      rows+="<tr"+(ri===atual?" style='background:rgba(56,189,248,0.08);'":"")+"><td style='font-weight:700;color:"+l.tiercol+";'>"+l.tier+" "+l.n+(ri===atual?" <span style='font-size:10px;color:var(--cyan);'>← atual</span>":"")+"</td>"+
+        "<td style='font-weight:700;color:"+l.tiercol+";'>"+l.metaSS+" reuniões</td>"+
+        "<td style='color:#fde047;'>R$"+l.bonusMeta.toLocaleString('pt-BR')+"</td>"+
+        "<td style='font-weight:700;color:"+l.tiercol+";'>"+l.metaVendas+" venda"+(l.metaVendas>1?"s":"")+"</td>"+
+        "<td style='color:var(--purple3);'>"+Math.round(l.closerPct*100)+"%</td>"+
+        "<td>R$"+l.base.toLocaleString('pt-BR')+"</td>"+
+        "<td style='color:var(--muted);'>R$"+l.minG.toLocaleString('pt-BR')+"</td>"+
+        "<td style='font-size:11px;'>"+promoHtml+"</td></tr>";
+    });
+  });
+  var regras="<div style='padding:14px 18px;border-top:1px solid var(--border);font-size:12px;color:var(--muted);line-height:1.7;'>"+
+    "<b style='color:var(--white);'>Em todos os níveis:</b> 20% do MRR das vendas que vieram do seu social selling · comissão de closer do seu nível sobre o MRR das vendas que você fecha (soma com os 20% se a venda veio do seu SS) · R$30 por reunião de SS realizada · "+
+    "upsell que você fecha: 15% (+R$500 se passar de R$15.000 no mês; upsell que você só agendou não paga) · bônus de R$600 se o comparecimento do mês for de 80% ou mais. "+
+    "<b style='color:var(--white);'>Bateu a meta de reuniões de SS:</b> ganha o bônus de meta do nível. As duas metas (reuniões SS e vendas fechadas) contam para subir de nível.</div>";
+  return '<div class="cb"><div class="cb-hd"><div class="cb-title">Tabela Completa - '+SSC_NOME+'</div></div><div style="overflow-x:auto;">'+thead+rows+'</tbody></table></div>'+regras+'</div>';
+}
+async function calcSSCHistory(nivelIdx){
+  var lv=SSC_LEVELS[nivelIdx]; if(!lv||lv.promoMeses===0) return null;
+  var meses=_lastNMonths(lv.promoJanela).filter(function(ms){return ms>='2026-12';});
+  var since=_careerLevelSince.joao||null; if(since) meses=meses.filter(function(ms){return ms>=since;});
+  var out=[];
+  for(var i=0;i<meses.length;i++){
+    var ms=meses[i], r=await calcSDRFromSheets(nivelIdx, ms);
+    var vend=(r.closerUpsellQtd||0)+(r.closerPlanoQtd||0);
+    out.push({ms:ms, ss:r.ssReun||0, vendas:vend, hit:(r.ssReun||0)>=lv.metaSS && vend>=lv.metaVendas});
+  }
+  return out;
+}
+function buildSSCProgressHtml(hist, lv){
+  if(!hist||!hist.length||!lv||!lv.promoMeses) return '';
+  var hit=hist.filter(function(h){return h.hit;}).length, falta=Math.max(0,lv.promoMeses-hit);
+  var mn=['Jan','Fev','Mar','Abr','Mai','Jun','Jul','Ago','Set','Out','Nov','Dez'];
+  var cards=hist.map(function(h){var p=h.ms.split('-');return '<div style="flex:1;min-width:90px;text-align:center;padding:8px;background:rgba(0,0,0,0.25);border-radius:8px;border:1px solid rgba(255,255,255,0.06);">'+
+    '<div style="font-size:10px;color:var(--muted);">'+mn[parseInt(p[1])-1]+'/'+p[0].slice(2)+'</div>'+
+    '<div style="font-size:12px;margin-top:4px;color:'+(h.ss>=lv.metaSS?'#4ade80':'#ef4444')+';">'+h.ss+'/'+lv.metaSS+' SS</div>'+
+    '<div style="font-size:12px;color:'+(h.vendas>=lv.metaVendas?'#4ade80':'#ef4444')+';">'+h.vendas+'/'+lv.metaVendas+' vendas</div>'+
+    '<div style="font-size:15px;margin-top:4px;">'+(h.hit?'✅':'❌')+'</div></div>';}).join('');
+  return '<div class="audens-promo-progress" style="background:rgba(6,182,212,0.06);border:1.5px solid rgba(6,182,212,0.25);border-radius:12px;padding:14px 18px;margin-top:14px;">'+
+    '<div style="display:flex;justify-content:space-between;flex-wrap:wrap;gap:8px;margin-bottom:10px;"><div style="font-family:\'Barlow Condensed\',sans-serif;font-size:11px;letter-spacing:2px;text-transform:uppercase;color:var(--cyan);">PROGRESSÃO · '+esc(lv.promo)+'</div>'+
+    '<div style="font-size:13px;font-weight:700;color:'+(falta?'var(--amber)':'#4ade80')+';">'+(falta?'Falta '+falta+' mês'+(falta>1?'es':'')+' batendo as metas':'🚀 Elegível para subir de nível!')+'</div></div>'+
+    '<div style="display:flex;gap:8px;flex-wrap:wrap;">'+cards+'</div></div>';
+}
+function _sscResultHtml(r, nivelIdx){
+  var lv=SSC_LEVELS[nivelIdx]||SSC_LEVELS[0];
+  var f=function(v){return 'R$'+Math.round(v||0).toLocaleString('pt-BR');};
+  var vend=(r.closerUpsellQtd||0)+(r.closerPlanoQtd||0);
+  var okSS=(r.ssReun||0)>=lv.metaSS, okV=vend>=lv.metaVendas;
+  var box=function(lbl,val,sub,ok){return '<div style="background:var(--bg2);border:1px solid '+(ok?'rgba(34,197,94,0.3)':'rgba(255,255,255,0.1)')+';border-radius:8px;padding:12px;"><div class="m-lbl">'+lbl+'</div><div style="font-family:\'Bebas Neue\',sans-serif;font-size:22px;color:'+(ok?'#4ade80':'var(--white)')+';">'+val+'</div>'+(sub?'<div style="font-size:11px;color:var(--muted);">'+sub+'</div>':'')+'</div>';};
+  var ssLinhas=(r.vendaDetalhes||[]).filter(function(d){return d.tipo==='Social Selling';}).map(function(d){return '<div style="display:flex;justify-content:space-between;gap:10px;padding:5px 0;border-bottom:1px solid rgba(255,255,255,0.05);font-size:12px;"><span>'+esc(d.cliente)+' <span style="color:var(--muted);">· '+f(d.mrr)+' · '+esc(d.regraSS||'')+'</span></span><b style="color:'+(d.comm>0?'#4ade80':'var(--muted)')+';">'+f(d.comm)+'</b></div>';}).join('');
+  return '<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(140px,1fr));gap:10px;margin-bottom:16px;">'+
+      box('Base',f(r.base),esc(SSC_NOME+' '+lv.tier+' '+lv.n),false)+
+      box('Reuniões SS',(r.ssReun||0)+' / '+lv.metaSS,okSS?'meta batida ✓':'faltam '+(lv.metaSS-(r.ssReun||0)),okSS)+
+      box('Bônus meta SS',f(r.bonusMeta),'bate '+lv.metaSS+' reuniões = '+f(lv.bonusMeta),(r.bonusMeta||0)>0)+
+      box('Vendas fechadas',vend+' / '+lv.metaVendas,okV?'meta batida ✓':'faltam '+(lv.metaVendas-vend),okV)+
+      box('Bônus de equipe',f(r.bonusEquipe),'',(r.bonusEquipe||0)>0)+
+    '</div>'+
+    '<div style="background:linear-gradient(135deg,rgba(26,58,107,0.2),rgba(11,110,86,0.1));border:1.5px solid rgba(42,90,160,0.4);border-radius:12px;padding:16px 20px;margin-bottom:14px;">'+
+      '<div style="font-family:\'Barlow Condensed\',sans-serif;font-size:11px;letter-spacing:2px;text-transform:uppercase;color:var(--cyan);margin-bottom:10px;">SOCIAL SELLING</div>'+
+      '<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(140px,1fr));gap:10px;margin-bottom:8px;">'+
+        box('Reuniões SS',(r.ssReun||0)+'×R$30 = '+f(r.ssIncentiv),'',false)+
+        box('Comissão SS (20%)',f(r.ssComm),(r.ssVendas||0)+' venda(s)',false)+
+        box('Total SS',f(r.ssTotal),'',false)+
+      '</div>'+ssLinhas+
+    '</div>'+
+    _joaoCloserCardHtml(r)+
+    '<div style="background:linear-gradient(135deg,rgba(200,168,75,0.15),rgba(200,168,75,0.05));border:2px solid rgba(200,168,75,0.4);border-radius:12px;padding:18px 20px;display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:10px;">'+
+      '<div><div style="font-family:\'Barlow Condensed\',sans-serif;font-size:11px;letter-spacing:2px;text-transform:uppercase;color:rgba(200,168,75,0.8);margin-bottom:4px;">TOTAL DO MÊS</div>'+
+      '<div style="font-family:\'Bebas Neue\',sans-serif;font-size:48px;color:#fde047;line-height:1;">'+f(r.grandTotal)+'</div></div>'+
+      '<div style="text-align:right;font-size:12px;color:var(--muted);">Fixo e bônus '+f(r.totalSDR)+' + SS '+f(r.ssTotal)+' + Closer '+f(r.closerTotal)+(r.grandTotal<lv.minG?'<br>Mínimo garantido: '+f(lv.minG):'')+'</div>'+
+    '</div>';
+}
 // SDR commission % of MRR per sale above threshold (indices match SDR_LEVELS)
 var SDR_COMM_PCT = [10, 11, 12, 14, 15, 16, 18, 19, 20];
 
@@ -23184,14 +23291,14 @@ function _calcJoaoCloser(todasV, month, ano, mesIdx){
   out.closerPct=lvC.commPct||0.10;
   out.closerMetaValor=lvC.meta*getTicketMedio();
   var _novaRegra=month>=JOAO_REGRA_DEZ;
-  if(_novaRegra){ out.closerNivel='8% desde a 1ª venda'; out.closerPct=JOAO_CLOSER_PCT_DEZ; out.closerMetaValor=0; }
+  if(_novaRegra){ var _lvSc=SSC_LEVELS[(_careerLevels&&_careerLevels.joao)||0]||SSC_LEVELS[2]; out.closerPct=_lvSc.closerPct||JOAO_CLOSER_PCT_DEZ; out.closerNivel=Math.round(out.closerPct*100)+'% desde a 1ª venda'; out.closerMetaValor=0; }
   var cum=0;
   itens.filter(function(i){return !i.isUp;}).forEach(function(i){
     var before=cum; cum+=i.valor;
     var acima=Math.max(0, cum-Math.max(before,out.closerMetaValor)); if(acima>i.valor) acima=i.valor;
     var c=Math.round(acima*out.closerPct);
     out.closerPlanoQtd++; out.closerPlanoComm+=c;
-    out.closerVendas.push({cliente:i.cliente,plano:i.plano||'Plano',valor:Math.round(i.valor),comm:c,regra:_novaRegra?'8% do MRR':(acima>0?Math.round(out.closerPct*100)+'% do MRR acima da meta':'MRR conta para a meta de closer')});
+    out.closerVendas.push({cliente:i.cliente,plano:i.plano||'Plano',valor:Math.round(i.valor),comm:c,regra:_novaRegra?Math.round(out.closerPct*100)+'% do MRR':(acima>0?Math.round(out.closerPct*100)+'% do MRR acima da meta':'MRR conta para a meta de closer')});
   });
   out.closerPlanoMrr=Math.round(cum);
   out.closerBonusMeta=(!_novaRegra&&cum>0&&cum>=out.closerMetaValor)?(lvC.bonusMeta||0):0;
@@ -23482,15 +23589,19 @@ async function calcSDRFromSheets(nivelIdx, month){
     result.bonusComparecimento=0;
     if(month>=JOAO_REGRA_DEZ){
       result.regraNova=true;
+      var _lvSSC=SSC_LEVELS[nivelIdx]||SSC_LEVELS[0];
+      result.base=_lvSSC.base; result.minG=_lvSSC.minG; result.metaSS=_lvSSC.metaSS; result.metaVendas=_lvSSC.metaVendas;
+      result.vendasFechadas=(result.closerUpsellQtd||0)+(result.closerPlanoQtd||0);
       var _cp=_comparecimentoMes(_sMY,_sMM);
       result.comparecimento=_cp;
       result.bonusComparecimento=_cp.pct>=JOAO_COMPAREC_META?JOAO_COMPAREC_BONUS:0;
       // Sai a parte de SDR de agendamento (agora é do agente de IA)
-      result.bonusMeta=0; result.acelerador=0; result.incentivReun=0; result.agenAcima=0; result.comissaoVendas=0;
+      result.acelerador=0; result.incentivReun=0; result.agenAcima=0; result.comissaoVendas=0;
+      result.bonusMeta=(result.ssReun||0)>=_lvSSC.metaSS?_lvSSC.bonusMeta:0; // meta de reuniões SS (antiga meta de agendamento)
       result.vendaDetalhes=(result.vendaDetalhes||[]).filter(function(d){return d.tipo==='Social Selling';});
       result.ssIncentiv=result.ssReun*30;
       result.ssTotal=result.ssIncentiv+result.ssComm;
-      result.totalSDR=result.base+result.bonusEquipe+result.bonusComparecimento;
+      result.totalSDR=result.base+result.bonusMeta+result.bonusEquipe+result.bonusComparecimento;
     }
     result.grandTotal = result.totalSDR + result.ssTotal + (result.closerTotal||0);
 
@@ -24183,7 +24294,7 @@ function renderGestorCarreiras(){
     '</div>'+
     '<div style="display:flex;gap:6px;margin-bottom:20px;background:rgba(0,0,0,0.3);border-radius:10px;padding:4px;border:1px solid var(--border);max-width:500px;">'+
       '<button id="cp-tab-closer" class="role-tab active" onclick="cpSwitch(\'closer\')"><i class="ti ti-crosshair"></i> Gustavo · Closer</button>'+
-      '<button id="cp-tab-sdr" class="role-tab" onclick="cpSwitch(\'sdr\')"><i class="ti ti-messages"></i> João · SDR</button>'+
+      '<button id="cp-tab-sdr" class="role-tab" onclick="cpSwitch(\'sdr\')"><i class="ti ti-messages"></i> João · '+(_joaoNovaFuncao()?SSC_NOME:'SDR')+'</button>'+
     '</div>'+
     '<div id="cp-closer" style="display:block;">'+buildGestorCloserView()+'</div>'+
     '<div id="cp-sdr" style="display:none;">'+buildGestorSDRView()+'</div>'+
@@ -24230,7 +24341,7 @@ function buildGestorSDRView(){
     '<div style="padding:20px;display:flex;align-items:center;gap:16px;flex-wrap:wrap;">'+
       '<div><label class="f-label">Nível atual</label>'+
       '<select id="gestor-sdr-nivel" onchange="saveCareerLevel(\'joao\',parseInt(this.value));setTimeout(function(){showPage(\'plano-carreira\');},500);" style="background:var(--bg2);border:1px solid var(--border2);border-radius:8px;padding:10px 14px;color:var(--white);font-family:\'Barlow Condensed\',sans-serif;font-size:14px;font-weight:600;outline:none;">'+
-      SDR_LEVELS.map(function(l,i){return'<option value="'+i+'"'+(i===nivelIdx?' selected':'')+'>SDR '+l.tier+' '+l.n+'</option>';}).join('')+
+      SDR_LEVELS.map(function(l,i){return'<option value="'+i+'"'+(i===nivelIdx?' selected':'')+'>'+_joaoLvNome(i)+'</option>';}).join('')+
       '</select></div>'+
       '<div><label class="f-label">Nível desde (mês)</label>'+
       '<div style="display:flex;gap:6px;align-items:center;">'+
@@ -24239,14 +24350,16 @@ function buildGestorSDRView(){
       '</div>'+
       '<div style="font-size:10px;color:var(--muted);margin-top:4px;">Meses anteriores não entram na progressão</div></div>'+
       '<div style="background:var(--bg2);border:1px solid var(--border);border-radius:8px;padding:10px 16px;">'+
-        '<div class="m-lbl">Salário Base</div><div style="font-family:\'Bebas Neue\',sans-serif;font-size:24px;color:var(--white);">R$'+lv.base.toLocaleString('pt-BR')+'</div>'+
+        '<div class="m-lbl">Salário Base</div><div style="font-family:\'Bebas Neue\',sans-serif;font-size:24px;color:var(--white);">R$'+(_joaoNovaFuncao()?SSC_LEVELS[nivelIdx].base:lv.base).toLocaleString('pt-BR')+'</div>'+
       '</div>'+
       '<div style="background:var(--bg2);border:1px solid var(--border);border-radius:8px;padding:10px 16px;">'+
-        '<div class="m-lbl">Meta agendamentos/mês</div><div style="font-family:\'Bebas Neue\',sans-serif;font-size:24px;color:var(--cyan);">'+lv.meta+'</div>'+
+        (_joaoNovaFuncao()
+          ?'<div class="m-lbl">Metas/mês (para subir de nível)</div><div style="font-family:\'Bebas Neue\',sans-serif;font-size:24px;color:var(--cyan);">'+SSC_LEVELS[nivelIdx].metaSS+' SS · '+SSC_LEVELS[nivelIdx].metaVendas+' vendas</div>'
+          :'<div class="m-lbl">Meta agendamentos/mês</div><div style="font-family:\'Bebas Neue\',sans-serif;font-size:24px;color:var(--cyan);">'+lv.meta+'</div>')+
       '</div>'+
     '</div></div>'+
     buildAutoCalcSDR('gestor', nivelIdx, month)+
-    buildSDRTable();
+    (_joaoNovaFuncao()?buildSSCTable():buildSDRTable());
   return html;
 }
 
@@ -24296,20 +24409,20 @@ function renderSDRCarreira(){
   var lv = SDR_LEVELS[nivelIdx];
   var month = currentMonthStr();
   return '<div class="page active">'+
-    '<div class="page-header"><div><div class="page-title">Meu Plano de Carreira</div><div class="page-sub">SDR · Social Selling · Cálculo Automático</div></div></div>'+
+    '<div class="page-header"><div><div class="page-title">Meu Plano de Carreira</div><div class="page-sub">'+(_joaoNovaFuncao()?SSC_NOME:'SDR · Social Selling')+' · Cálculo Automático</div></div></div>'+
     '<div class="cb" style="margin-bottom:16px;">'+
       '<div class="cb-hd"><div class="cb-title"><i class="ti ti-award" style="color:var(--cyan);margin-right:6px;"></i>Meu Nível</div></div>'+
       '<div style="padding:20px;display:flex;align-items:center;gap:20px;flex-wrap:wrap;">'+
         '<div style="background:linear-gradient(135deg,rgba(56,189,248,0.15),rgba(56,189,248,0.03));border:1.5px solid rgba(56,189,248,0.3);border-radius:12px;padding:16px 24px;">'+
           '<div class="m-lbl">Nível Definido pelo Gestor</div>'+
-          '<div style="font-family:\'Bebas Neue\',sans-serif;font-size:32px;color:var(--white);line-height:1;">SDR '+lv.tier+' '+lv.n+'</div>'+
-          '<div style="font-size:12px;color:var(--muted);font-family:\'Barlow Condensed\',sans-serif;margin-top:4px;">Meta: '+lv.meta+' agendamentos/mês · Base: R$'+lv.base.toLocaleString('pt-BR')+'</div>'+
+          '<div style="font-family:\'Bebas Neue\',sans-serif;font-size:32px;color:var(--white);line-height:1;">'+_joaoLvNome(nivelIdx)+'</div>'+
+          '<div style="font-size:12px;color:var(--muted);font-family:\'Barlow Condensed\',sans-serif;margin-top:4px;">'+(_joaoNovaFuncao()?'Metas: '+SSC_LEVELS[nivelIdx].metaSS+' reuniões SS + '+SSC_LEVELS[nivelIdx].metaVendas+' vendas fechadas/mês · Base: R$'+SSC_LEVELS[nivelIdx].base.toLocaleString('pt-BR'):'Meta: '+lv.meta+' agendamentos/mês · Base: R$'+lv.base.toLocaleString('pt-BR'))+'</div>'+
         '</div>'+
         (lv.promoMeses>0?
           '<div style="background:rgba(6,182,212,0.08);border:1.5px solid rgba(6,182,212,0.3);border-radius:12px;padding:16px 24px;min-width:220px;">'+
             '<div class="m-lbl" style="color:var(--cyan);">Para avançar ao próximo nível</div>'+
-            '<div style="font-family:\'Barlow Condensed\',sans-serif;font-size:18px;font-weight:700;color:var(--white);margin-top:6px;">'+lv.promo+'</div>'+
-            '<div style="font-size:11px;color:var(--muted);margin-top:4px;">Meta atual: '+lv.meta+' agendamentos/mês</div>'+
+            '<div style="font-family:\'Barlow Condensed\',sans-serif;font-size:18px;font-weight:700;color:var(--white);margin-top:6px;">'+(_joaoNovaFuncao()?SSC_LEVELS[nivelIdx].promo:lv.promo)+'</div>'+
+            '<div style="font-size:11px;color:var(--muted);margin-top:4px;">'+(_joaoNovaFuncao()?'Bater as duas metas no mês':'Meta atual: '+lv.meta+' agendamentos/mês')+'</div>'+
           '</div>'
         :'<div style="background:rgba(245,158,11,0.08);border:1.5px solid rgba(245,158,11,0.3);border-radius:12px;padding:16px 24px;">'+
             '<div class="m-lbl" style="color:var(--amber);">Posição</div>'+
@@ -24318,7 +24431,7 @@ function renderSDRCarreira(){
       '</div>'+
     '</div>'+
     buildAutoCalcSDR('sdr', nivelIdx, month)+
-    buildSDRTable()+
+    (_joaoNovaFuncao()?buildSSCTable():buildSDRTable())+
   '</div>';
 }
 
@@ -24518,6 +24631,11 @@ async function triggerSDRCalc(mode){
   if(r.error){resEl.innerHTML='<div style="background:rgba(239,68,68,0.1);border:1px solid rgba(239,68,68,0.3);border-radius:8px;padding:14px;color:var(--red);font-family:var(--font-bc),sans-serif;"><i class="ti ti-alert-circle"></i> '+r.error+'<br><small style="color:var(--muted);">Verifique se o Google está conectado e se a planilha está acessível.</small></div>';return;}
   var lv = SDR_LEVELS[nivelIdx];
   window._lastSDRResult = r; // guarda para modal de agendamentos
+  if(r.regraNova){
+    resEl.innerHTML=_sscResultHtml(r, nivelIdx);
+    try{ var _hS=await calcSSCHistory(nivelIdx); resEl.insertAdjacentHTML('beforeend', buildSSCProgressHtml(_hS, SSC_LEVELS[nivelIdx])); }catch(e){console.warn('ssc progression',e);}
+    return;
+  }
   var atingiu = r.agendamentos >= lv.meta;
   var acima = Math.max(0, r.agendamentos - lv.meta);
   var cor = r.totalSDR >= r.minG ? 'var(--green)' : 'var(--amber)';
