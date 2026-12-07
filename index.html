@@ -17726,7 +17726,9 @@ function buildCCCloser(r, mesLabel, lvNome){
 function buildCCSDR(r, mesLabel, lvNome){
   var totalPadrao = r.base + (r.bonusMeta||0) + (r.acelerador||0) + (r.bonusEquipe||0);
   var totalSS = (r.incentivReun||0) + (r.ssIncentiv||0) + (r.ssComm||0) + (r.comissaoVendas||0);
-  var total = totalPadrao + totalSS;
+  var totalCloser = r.closerTotal||0;
+  var total = totalPadrao + totalSS + totalCloser;
+  var _lvS = SDR_LEVELS[_careerLevels.joao||0]||SDR_LEVELS[0];
   var rowsPad = '';
   rowsPad += '<tr><td><div class="td-label">Salário Base <span class="td-badge badge-sdr">SDR</span></div></td><td><div class="td-detail">'+lvNome+' — fixo mensal</div></td><td>—</td><td>—</td><td>'+fmt(r.base)+'</td></tr>';
   if(r.bonusMeta>0) rowsPad += '<tr><td><div class="td-label">Bônus de Meta</div></td><td><div class="td-detail">'+(r.agendamentos||0)+' agendamentos ≥ meta</div></td><td>—</td><td>—</td><td>'+fmt(r.bonusMeta)+'</td></tr>';
@@ -17736,10 +17738,10 @@ function buildCCSDR(r, mesLabel, lvNome){
 
   var rowsSS = '';
   // incentivReun = agendamentos acima da meta × R$12 — ssIncentiv = reunioes SS × R$30
-  if((r.incentivReun||0)>0) rowsSS += '<tr><td><div class="td-label">Incentivo por Reunião <span class="td-badge badge-ss">SS</span></div></td><td><div class="td-detail">Agendamentos acima da meta</div></td><td>'+(r.agenAcima||Math.max(0,(r.agendamentos||0)-(r.metaReun||25)))+'</td><td>R$ 12,00</td><td>'+fmt(r.incentivReun||0)+'</td></tr>';
+  if((r.incentivReun||0)>0) rowsSS += '<tr><td><div class="td-label">Incentivo por Reunião <span class="td-badge badge-ss">SS</span></div></td><td><div class="td-detail">Agendamentos acima da meta</div></td><td>'+(r.agenAcima||0)+'</td><td>'+fmt(_lvS.incentivReun||0)+'</td><td>'+fmt(r.incentivReun||0)+'</td></tr>';
   if((r.ssIncentiv||0)>0) rowsSS += '<tr><td><div class="td-label">Bônus Reunião SS <span class="td-badge badge-ss">SS</span></div></td><td><div class="td-detail">Reuniões Social Selling</div></td><td>'+(r.ssReun||0)+'</td><td>R$ 30,00</td><td>'+fmt(r.ssIncentiv||0)+'</td></tr>';
   if((r.ssComm||0)>0) rowsSS += '<tr><td><div class="td-label">Comissão SS 25% <span class="td-badge badge-ss">SS</span></div></td><td><div class="td-detail">Vendas via Social Selling</div></td><td>'+(r.ssVendas||0)+'</td><td>—</td><td>'+fmt(r.ssComm||0)+'</td></tr>';
-  if((r.comissaoVendas||0)>0) rowsSS += '<tr><td><div class="td-label">Comissão por Venda <span class="td-badge badge-ss">SS</span></div></td><td><div class="td-detail">Vendas originadas via prospecção</div></td><td>—</td><td>—</td><td>'+fmt(r.comissaoVendas||0)+'</td></tr>';
+  if((r.comissaoVendas||0)>0) rowsSS += '<tr><td><div class="td-label">Comissão por Venda (SDR)</div></td><td><div class="td-detail">Vendas de tráfego agendadas por ele, acima do threshold</div></td><td>—</td><td>—</td><td>'+fmt(r.comissaoVendas||0)+'</td></tr>';
   // Per-sale breakdown
   if(r.vendaDetalhes&&r.vendaDetalhes.length){
     rowsSS += '<tr style="background:rgba(255,255,255,0.02);"><td colspan="5" style="padding:6px 14px;"><div style="font-size:10px;letter-spacing:1.5px;text-transform:uppercase;color:#888;font-family:DM Mono,monospace;">Detalhamento por venda</div></td></tr>';
@@ -17750,7 +17752,21 @@ function buildCCSDR(r, mesLabel, lvNome){
         '<td>—</td><td>'+fmt(d.mrr||0)+'</td>'+(d.acima&&d.comm>0?'<td>'+fmt(d.comm)+'</td>':'<td class="td-zero">—</td>')+'</tr>';
     });
   }
-  rowsSS += '<tr class="subtotal-row"><td colspan="4">SUBTOTAL SOCIAL SELLING</td><td>'+fmt(totalSS)+'</td></tr>';
+  rowsSS += '<tr class="subtotal-row"><td colspan="4">SUBTOTAL SOCIAL SELLING E COMISSÕES SDR</td><td>'+fmt(totalSS)+'</td></tr>';
+  var rowsCl = '';
+  if(r.closerVendas&&r.closerVendas.length){
+    if((r.closerUpsellComm||0)>0) rowsCl += '<tr><td><div class="td-label">Comissão Upsell 15%</div></td><td><div class="td-detail">Upsells fechados como closer (vendido '+fmt(r.closerUpsellTotal||0)+')</div></td><td>'+(r.closerUpsellQtd||0)+'</td><td>15%</td><td>'+fmt(r.closerUpsellComm)+'</td></tr>';
+    rowsCl += '<tr><td><div class="td-label">Bônus Upsell</div></td><td><div class="td-detail">Upsell do mês acima de R$ 15.000</div></td><td>—</td><td>'+fmt(500)+'</td>'+((r.closerUpsellBonus||0)>0?'<td>'+fmt(r.closerUpsellBonus)+'</td>':'<td class="td-zero">—</td>')+'</tr>';
+    if((r.closerPlanoQtd||0)>0){
+      rowsCl += '<tr><td><div class="td-label">Comissão de Closer</div></td><td><div class="td-detail">'+esc(r.closerNivel||'')+' · '+Math.round((r.closerPct||0)*100)+'% do MRR acima da meta ('+fmt(r.closerPlanoMrr||0)+' de '+fmt(r.closerMetaValor||0)+')</div></td><td>'+r.closerPlanoQtd+'</td><td>'+Math.round((r.closerPct||0)*100)+'%</td>'+((r.closerPlanoComm||0)>0?'<td>'+fmt(r.closerPlanoComm)+'</td>':'<td class="td-zero">—</td>')+'</tr>';
+      if((r.closerBonusMeta||0)>0) rowsCl += '<tr><td><div class="td-label">Bônus de Meta (Closer)</div></td><td><div class="td-detail">Bateu a meta de MRR de closer</div></td><td>—</td><td>—</td><td>'+fmt(r.closerBonusMeta)+'</td></tr>';
+    }
+    rowsCl += '<tr style="background:rgba(255,255,255,0.02);"><td colspan="5" style="padding:6px 14px;"><div style="font-size:10px;letter-spacing:1.5px;text-transform:uppercase;color:#888;font-family:DM Mono,monospace;">Detalhamento por venda (closer)</div></td></tr>';
+    r.closerVendas.forEach(function(d){
+      rowsCl += '<tr style="opacity:'+(d.comm>0?1:0.55)+';"><td style="padding-left:28px;"><div class="td-label" style="font-size:12px;">'+esc(d.cliente)+'</div></td><td><div class="td-detail">'+esc(d.plano)+' · '+esc(d.regra)+'</div></td><td>—</td><td>'+fmt(d.valor||0)+'</td>'+(d.comm>0?'<td>'+fmt(d.comm)+'</td>':'<td class="td-zero">—</td>')+'</tr>';
+    });
+    rowsCl += '<tr class="subtotal-row"><td colspan="4">SUBTOTAL VENDAS COMO CLOSER</td><td>'+fmt(totalCloser)+'</td></tr>';
+  }
 
   return '<!DOCTYPE html><html lang="pt-BR"><head><meta charset="UTF-8">'+
     '<link href="https://fonts.googleapis.com/css2?family=Syne:wght@400;600;700;800&family=DM+Mono:wght@400;500&family=DM+Sans:wght@300;400;500;600&display=swap" rel="stylesheet">'+
@@ -17763,10 +17779,13 @@ function buildCCSDR(r, mesLabel, lvNome){
       '<div class="section-title">🌐 Remuneração Social Selling</div>'+
       '<table class="pay-table"><thead><tr><th>Componente</th><th>Descrição</th><th>Qtd.</th><th>Valor Unit.</th><th>Total</th></tr></thead>'+
       '<tbody>'+rowsSS+'</tbody></table>'+
+      (rowsCl?'<div class="section-title">🤝 Vendas como Closer</div>'+
+      '<table class="pay-table"><thead><tr><th>Componente</th><th>Descrição</th><th>Qtd.</th><th>Valor Unit.</th><th>Total</th></tr></thead>'+
+      '<tbody>'+rowsCl+'</tbody></table>':'')+
       '<div class="total-block">'+
         '<div class="total-left">'+
           '<div class="total-label">Remuneração Total — '+mesLabel+'</div>'+
-          '<div class="total-breakdown">SDR Padrão <span>'+fmt(totalPadrao)+'</span> &nbsp;+&nbsp; Social Selling <span>'+fmt(totalSS)+'</span></div>'+
+          '<div class="total-breakdown">SDR Padrão <span>'+fmt(totalPadrao)+'</span> &nbsp;+&nbsp; Social Selling e comissões <span>'+fmt(totalSS)+'</span>'+(totalCloser?' &nbsp;+&nbsp; Closer <span>'+fmt(totalCloser)+'</span>':'')+'</div>'+
         '</div>'+
         '<div class="total-right">'+
           '<div class="total-value">'+fmt(total)+'</div>'+
@@ -23102,6 +23121,57 @@ async function calcCloserFromSheets(nivelIdx, month){
 }
 
 // ===== CALCULATE SDR SALARY (JOÃO) =====
+// João também fecha vendas (closer). Regra combinada com o Lucas em dez/2026, valendo desde nov/2026:
+// - Upsell: 15% do valor vendido + bônus de R$500 se o upsell do mês passar de R$15.000
+// - Outros planos: mesma regra de closer do plano de carreira (nível CLOSER_LEVELS[_careerLevels.joaoCloser], padrão Junior N1)
+var JOAO_CLOSER_INICIO='2026-11', JOAO_UPSELL_PCT=0.15, JOAO_UPSELL_BONUS=500, JOAO_UPSELL_BONUS_ACIMA=15000;
+function _calcJoaoCloser(todasV, month, ano, mesIdx){
+  var out={closerVendas:[],closerUpsellQtd:0,closerUpsellTotal:0,closerUpsellComm:0,closerUpsellBonus:0,
+    closerPlanoQtd:0,closerPlanoMrr:0,closerPlanoComm:0,closerBonusMeta:0,closerMetaValor:0,closerPct:0,closerNivel:'',closerTotal:0};
+  if(!month||month<JOAO_CLOSER_INICIO) return out;
+  var seen={}, itens=[];
+  (todasV||[]).forEach(function(v){
+    var fu=v&&v.fu, m2=v&&v.m; if(!fu) return;
+    if(typeof isVendaCancelada==='function'&&isVendaCancelada(fu)) return;
+    var d=_vendaDate(fu,m2); if(!d||d.getMonth()!==mesIdx||d.getFullYear()!==ano) return;
+    var closerRaw=(m2&&m2.responsavel)||fu.closerNome||fu.closer||fu.responsavel||'';
+    if(normCloserName(closerRaw)!=='João') return;
+    var tel=String(fu.tel||(m2&&m2.tel)||'').replace(/\D/g,'').slice(-10);
+    var plano=String(fu.plano||'').toLowerCase();
+    var keys=[v.fid&&('f'+v.fid), fu.meetingId&&('m'+fu.meetingId), tel&&('t'+tel+'|'+plano)].filter(Boolean);
+    if(keys.some(function(k){return seen[k];})) return;
+    keys.forEach(function(k){seen[k]=1;});
+    var isUp=plano.indexOf('upsell')>=0;
+    var valor=isUp?(parseFloat(fu.contrato)||parseFloat(fu.mensalidade)||0):_mrrCarreira(fu);
+    itens.push({cliente:_empresaCliente(fu,m2),plano:fu.plano||'',isUp:isUp,valor:valor,date:d});
+  });
+  itens.sort(function(a,b){return a.date-b.date;});
+  // Upsell
+  itens.filter(function(i){return i.isUp;}).forEach(function(i){
+    var c=Math.round(i.valor*JOAO_UPSELL_PCT);
+    out.closerUpsellQtd++; out.closerUpsellTotal+=i.valor; out.closerUpsellComm+=c;
+    out.closerVendas.push({cliente:i.cliente,plano:'Upsell',valor:Math.round(i.valor),comm:c,regra:'15% do upsell'});
+  });
+  out.closerUpsellBonus=out.closerUpsellTotal>JOAO_UPSELL_BONUS_ACIMA?JOAO_UPSELL_BONUS:0;
+  // Planos (regra de closer)
+  var lvC=CLOSER_LEVELS[(_careerLevels&&_careerLevels.joaoCloser)||0]||CLOSER_LEVELS[0];
+  out.closerNivel='Closer '+lvC.tier+' '+lvC.n;
+  out.closerPct=lvC.commPct||0.10;
+  out.closerMetaValor=lvC.meta*getTicketMedio();
+  var cum=0;
+  itens.filter(function(i){return !i.isUp;}).forEach(function(i){
+    var before=cum; cum+=i.valor;
+    var acima=Math.max(0, cum-Math.max(before,out.closerMetaValor)); if(acima>i.valor) acima=i.valor;
+    var c=Math.round(acima*out.closerPct);
+    out.closerPlanoQtd++; out.closerPlanoComm+=c;
+    out.closerVendas.push({cliente:i.cliente,plano:i.plano||'Plano',valor:Math.round(i.valor),comm:c,regra:acima>0?Math.round(out.closerPct*100)+'% do MRR acima da meta':'MRR conta para a meta de closer'});
+  });
+  out.closerPlanoMrr=Math.round(cum);
+  out.closerBonusMeta=(cum>0&&cum>=out.closerMetaValor)?(lvC.bonusMeta||0):0;
+  out.closerUpsellTotal=Math.round(out.closerUpsellTotal);
+  out.closerTotal=out.closerUpsellComm+out.closerUpsellBonus+out.closerPlanoComm+out.closerBonusMeta;
+  return out;
+}
 async function calcSDRFromSheets(nivelIdx, month){
   var lv = SDR_LEVELS[nivelIdx];
   var result = {base: lv.base, minG: lv.minG,
@@ -23367,7 +23437,12 @@ async function calcSDRFromSheets(nivelIdx, month){
     result.bonusEquipe=_bonusEquipeValor(_teamMrrS);
     var totalBrutoSDR = result.base + result.bonusMeta + result.acelerador + result.comissaoVendas + result.bonusEquipe;
     result.totalSDR = totalBrutoSDR;
-    result.grandTotal = result.totalSDR + result.ssTotal;
+    // ── JOÃO COMO CLOSER (vale a partir de nov/2026) ──
+    // Upsell fechado por ele: 15% do valor vendido; upsell no mês acima de R$15.000 = bônus de R$500.
+    // Demais planos fechados por ele: regra de closer do plano de carreira (% do MRR acima da meta + bônus de meta).
+    var _cl=_calcJoaoCloser(_todasV, month, _sMY, _sMM);
+    Object.keys(_cl).forEach(function(k){ result[k]=_cl[k]; });
+    result.grandTotal = result.totalSDR + result.ssTotal + (result.closerTotal||0);
 
   }catch(e){
     result.error = e.message;
@@ -24347,6 +24422,19 @@ function showReunioesSDRModal(){
   document.body.insertAdjacentHTML('beforeend',html);
 }
 
+function _joaoCloserCardHtml(r){
+  if(!r||!(r.closerVendas&&r.closerVendas.length)) return '';
+  var f=function(v){return 'R$'+Math.round(v||0).toLocaleString('pt-BR');};
+  var linhas=r.closerVendas.map(function(v){return '<div style="display:flex;justify-content:space-between;gap:10px;padding:5px 0;border-bottom:1px solid rgba(255,255,255,0.05);font-size:12px;"><span>'+esc(v.cliente)+' <span style="color:var(--muted);">· '+esc(v.plano)+' '+f(v.valor)+' · '+esc(v.regra)+'</span></span><b style="color:'+(v.comm>0?'#4ade80':'var(--muted)')+';">'+f(v.comm)+'</b></div>';}).join('');
+  return '<div style="background:linear-gradient(135deg,rgba(123,47,255,0.12),rgba(123,47,255,0.03));border:1.5px solid rgba(123,47,255,0.35);border-radius:12px;padding:16px 20px;margin-bottom:14px;">'+
+    '<div style="font-family:\'Barlow Condensed\',sans-serif;font-size:11px;letter-spacing:2px;text-transform:uppercase;color:var(--purple3);margin-bottom:10px;">VENDAS COMO CLOSER</div>'+
+    '<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:10px;margin-bottom:10px;">'+
+      '<div style="background:rgba(0,0,0,0.3);border:1px solid var(--border);border-radius:8px;padding:10px;"><div class="m-lbl">Upsell 15%</div><div style="font-family:\'Bebas Neue\',sans-serif;font-size:20px;color:#4ade80;">'+r.closerUpsellQtd+' · '+f(r.closerUpsellComm)+'</div><div style="font-size:10px;color:var(--muted);">vendido '+f(r.closerUpsellTotal)+'</div></div>'+
+      '<div style="background:rgba(0,0,0,0.3);border:1px solid var(--border);border-radius:8px;padding:10px;"><div class="m-lbl">Bônus upsell</div><div style="font-family:\'Bebas Neue\',sans-serif;font-size:20px;color:'+(r.closerUpsellBonus?'#fde047':'var(--muted)')+';">'+f(r.closerUpsellBonus)+'</div><div style="font-size:10px;color:var(--muted);">acima de R$15.000 em upsell</div></div>'+
+      '<div style="background:rgba(0,0,0,0.3);border:1px solid var(--border);border-radius:8px;padding:10px;"><div class="m-lbl">Planos (regra closer)</div><div style="font-family:\'Bebas Neue\',sans-serif;font-size:20px;color:var(--cyan);">'+r.closerPlanoQtd+' · '+f(r.closerPlanoComm+r.closerBonusMeta)+'</div><div style="font-size:10px;color:var(--muted);">MRR '+f(r.closerPlanoMrr)+' / meta '+f(r.closerMetaValor)+' ('+esc(r.closerNivel)+')</div></div>'+
+      '<div style="background:rgba(0,0,0,0.3);border:1px solid var(--border);border-radius:8px;padding:10px;"><div class="m-lbl">Total closer</div><div style="font-family:\'Bebas Neue\',sans-serif;font-size:20px;color:var(--purple3);">'+f(r.closerTotal)+'</div></div>'+
+    '</div>'+linhas+'</div>';
+}
 async function triggerSDRCalc(mode){
   var sel = document.getElementById('sdr-auto-'+mode+'-month');
   var resEl = document.getElementById('sdr-auto-result-'+mode);
@@ -24399,11 +24487,12 @@ async function triggerSDRCalc(mode){
           '<div style="background:rgba(0,0,0,0.3);border:1px solid var(--border);border-radius:8px;padding:10px;"><div class="m-lbl">Total SS</div><div style="font-family:\'Bebas Neue\',sans-serif;font-size:20px;color:var(--purple3);">R$'+r.ssTotal.toFixed(0)+'</div></div>'+
         '</div>'+
       '</div>':'')+
-    (r.ssTotal>0?
+    _joaoCloserCardHtml(r)+
+    ((r.ssTotal>0||(r.closerTotal||0)>0)?
       '<div style="background:linear-gradient(135deg,rgba(200,168,75,0.15),rgba(200,168,75,0.05));border:2px solid rgba(200,168,75,0.4);border-radius:12px;padding:18px 20px;display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:10px;">'+
-        '<div><div style="font-family:\'Barlow Condensed\',sans-serif;font-size:11px;letter-spacing:2px;text-transform:uppercase;color:rgba(200,168,75,0.8);margin-bottom:4px;">TOTAL GERAL (SDR + Social Selling)</div>'+
+        '<div><div style="font-family:\'Barlow Condensed\',sans-serif;font-size:11px;letter-spacing:2px;text-transform:uppercase;color:rgba(200,168,75,0.8);margin-bottom:4px;">TOTAL GERAL (SDR + Social Selling'+((r.closerTotal||0)>0?' + Closer':'')+')</div>'+
         '<div style="font-family:\'Bebas Neue\',sans-serif;font-size:48px;letter-spacing:1px;color:#fde047;line-height:1;">R$'+r.grandTotal.toLocaleString('pt-BR',{maximumFractionDigits:0})+'</div></div>'+
-        '<div style="text-align:right;font-size:12px;color:var(--muted);font-family:\'Barlow Condensed\',sans-serif;">SDR R$'+r.totalSDR.toLocaleString('pt-BR')+' + SS R$'+r.ssTotal.toFixed(0)+'</div>'+
+        '<div style="text-align:right;font-size:12px;color:var(--muted);font-family:\'Barlow Condensed\',sans-serif;">SDR R$'+r.totalSDR.toLocaleString('pt-BR')+' + SS R$'+r.ssTotal.toFixed(0)+((r.closerTotal||0)>0?' + Closer R$'+r.closerTotal.toLocaleString('pt-BR'):'')+'</div>'+
       '</div>':
       '');
   // Detalhamento de comissões de venda (SDR)
