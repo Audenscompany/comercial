@@ -17724,7 +17724,7 @@ function buildCCCloser(r, mesLabel, lvNome){
 }
 
 function buildCCSDR(r, mesLabel, lvNome){
-  var totalPadrao = r.base + (r.bonusMeta||0) + (r.acelerador||0) + (r.bonusEquipe||0);
+  var totalPadrao = r.base + (r.bonusMeta||0) + (r.acelerador||0) + (r.bonusEquipe||0) + (r.bonusComparecimento||0);
   var totalSS = (r.incentivReun||0) + (r.ssIncentiv||0) + (r.ssComm||0) + (r.comissaoVendas||0);
   var totalCloser = r.closerTotal||0;
   var total = totalPadrao + totalSS + totalCloser;
@@ -17734,7 +17734,8 @@ function buildCCSDR(r, mesLabel, lvNome){
   if(r.bonusMeta>0) rowsPad += '<tr><td><div class="td-label">Bônus de Meta</div></td><td><div class="td-detail">'+(r.agendamentos||0)+' agendamentos ≥ meta</div></td><td>—</td><td>—</td><td>'+fmt(r.bonusMeta)+'</td></tr>';
   if((r.acelerador||0)>0) rowsPad += '<tr><td><div class="td-label">Acelerador</div></td><td><div class="td-detail">Agendamentos extras acima da meta</div></td><td>'+Math.max(0,(r.agendamentos||0)-(r.metaReun||0))+'</td><td>R$ 15,00</td><td>'+fmt(r.acelerador)+'</td></tr>';
   if((r.bonusEquipe||0)>0) rowsPad += '<tr><td><div class="td-label">Bônus de Equipe</div></td><td><div class="td-detail">'+'R$'+(r.totalEquipeMrr||0).toLocaleString('pt-BR')+' de MRR da equipe (meta R$'+(20*getTicketMedio()).toLocaleString('pt-BR')+')</div></td><td>—</td><td>—</td><td>'+fmt(r.bonusEquipe)+'</td></tr>';
-  rowsPad += '<tr class="subtotal-row"><td colspan="4">SUBTOTAL SDR PADRÃO</td><td>'+fmt(totalPadrao)+'</td></tr>';
+  if(r.regraNova&&r.comparecimento){ var _cpP=Math.round(r.comparecimento.pct*100); rowsPad += '<tr><td><div class="td-label">Bônus de Comparecimento</div></td><td><div class="td-detail">'+r.comparecimento.realizadas+' realizadas, '+r.comparecimento.noshow+' no-show = '+_cpP+'% (meta 80%)</div></td><td>—</td><td>'+fmt(300)+'</td>'+((r.bonusComparecimento||0)>0?'<td>'+fmt(r.bonusComparecimento)+'</td>':'<td class="td-zero">—</td>')+'</tr>'; }
+  rowsPad += '<tr class="subtotal-row"><td colspan="4">SUBTOTAL '+(r.regraNova?'FIXO E BÔNUS':'SDR PADRÃO')+'</td><td>'+fmt(totalPadrao)+'</td></tr>';
 
   var rowsSS = '';
   // incentivReun = agendamentos acima da meta × R$12 — ssIncentiv = reunioes SS × R$30
@@ -17773,7 +17774,7 @@ function buildCCSDR(r, mesLabel, lvNome){
     '<style>'+CC_CSS+'</style></head><body><div class="page">'+
     ccHeader('João Vitor Scalambra Braz','132.955.426-43','Março / 2026','SDR — '+lvNome, mesLabel)+
     '<div class="body">'+
-      '<div class="section-title">📋 Remuneração SDR Padrão</div>'+
+      '<div class="section-title">📋 '+(r.regraNova?'Fixo e Bônus':'Remuneração SDR Padrão')+'</div>'+
       '<table class="pay-table"><thead><tr><th>Componente</th><th>Descrição</th><th>Qtd.</th><th>Valor Unit.</th><th>Total</th></tr></thead>'+
       '<tbody>'+rowsPad+'</tbody></table>'+
       '<div class="section-title">🌐 Remuneração Social Selling</div>'+
@@ -23125,6 +23126,30 @@ async function calcCloserFromSheets(nivelIdx, month){
 // - Upsell: 15% do valor vendido + bônus de R$500 se o upsell do mês passar de R$15.000
 // - Outros planos: mesma regra de closer do plano de carreira (nível CLOSER_LEVELS[_careerLevels.joaoCloser], padrão Junior N1)
 var JOAO_CLOSER_INICIO='2026-11', JOAO_UPSELL_PCT=0.15, JOAO_UPSELL_BONUS=500, JOAO_UPSELL_BONUS_ACIMA=15000;
+// Regra nova do João (social selling + closer), a partir de dez/2026 — o agendamento de SDR passou para o agente de IA:
+// base + R$30/reunião SS + 20% do MRR das vendas SS (upsell só agendado não paga) + 8% do MRR dos planos que ele fecha
+// (desde a 1ª venda, sem meta) + 15% do upsell que ele fecha (+R$500 acima de R$15k) + R$300 se o comparecimento do mês >= 80%.
+// Sai: meta de agendamento, bônus de meta, incentivo por reunião e comissão de SDR de tráfego.
+var JOAO_REGRA_DEZ='2026-12', JOAO_SS_PCT_DEZ=0.20, JOAO_CLOSER_PCT_DEZ=0.08, JOAO_COMPAREC_META=0.80, JOAO_COMPAREC_BONUS=300;
+// Comparecimento do mês: realizadas ÷ (realizadas + no-show), todas as reuniões (qualquer closer).
+// Fora: renovação, venda direta, retorno, reagendada, cancelada e registros sintéticos.
+function _comparecimentoMes(ano, mesIdx){
+  var real=0, ns=0, seen={};
+  Object.keys(meetings||{}).forEach(function(id){
+    var m=meetings[id]; if(!m||m._retorno||m._sintetico||m._hidden||!m.dtISO) return;
+    if(/^(renov_|vd_|loja_|assin_|contrato_|retorno_|teste_)/.test(id)) return;
+    var d=new Date(m.dtISO); if(d.getMonth()!==mesIdx||d.getFullYear()!==ano) return;
+    var st=String(m.status||'').toLowerCase(); if(st==='cancelado'||st==='reagendado'||st==='cancelled') return;
+    var fu=(followups||{})[id]||null, cat='';
+    if((fu&&(fu.resultado==='noshow'||fu.comparecimento==='nao'))||st==='noshow') cat='ns';
+    else if((fu&&(fu.comparecimento==='sim'||/venda|retorno|perdida/.test(fu.resultado||'')))||st==='done') cat='real';
+    if(!cat) return;
+    var k=String(m.tel||m.telefone||id).replace(/\D/g,'').slice(-9)+'|'+m.dtISO.slice(0,10);
+    if(seen[k]) return; seen[k]=1;
+    if(cat==='real') real++; else ns++;
+  });
+  return {realizadas:real, noshow:ns, pct:(real+ns)?real/(real+ns):0};
+}
 function _calcJoaoCloser(todasV, month, ano, mesIdx){
   var out={closerVendas:[],closerUpsellQtd:0,closerUpsellTotal:0,closerUpsellComm:0,closerUpsellBonus:0,
     closerPlanoQtd:0,closerPlanoMrr:0,closerPlanoComm:0,closerBonusMeta:0,closerMetaValor:0,closerPct:0,closerNivel:'',closerTotal:0};
@@ -23158,16 +23183,18 @@ function _calcJoaoCloser(todasV, month, ano, mesIdx){
   out.closerNivel='Closer '+lvC.tier+' '+lvC.n;
   out.closerPct=lvC.commPct||0.10;
   out.closerMetaValor=lvC.meta*getTicketMedio();
+  var _novaRegra=month>=JOAO_REGRA_DEZ;
+  if(_novaRegra){ out.closerNivel='8% desde a 1ª venda'; out.closerPct=JOAO_CLOSER_PCT_DEZ; out.closerMetaValor=0; }
   var cum=0;
   itens.filter(function(i){return !i.isUp;}).forEach(function(i){
     var before=cum; cum+=i.valor;
     var acima=Math.max(0, cum-Math.max(before,out.closerMetaValor)); if(acima>i.valor) acima=i.valor;
     var c=Math.round(acima*out.closerPct);
     out.closerPlanoQtd++; out.closerPlanoComm+=c;
-    out.closerVendas.push({cliente:i.cliente,plano:i.plano||'Plano',valor:Math.round(i.valor),comm:c,regra:acima>0?Math.round(out.closerPct*100)+'% do MRR acima da meta':'MRR conta para a meta de closer'});
+    out.closerVendas.push({cliente:i.cliente,plano:i.plano||'Plano',valor:Math.round(i.valor),comm:c,regra:_novaRegra?'8% do MRR':(acima>0?Math.round(out.closerPct*100)+'% do MRR acima da meta':'MRR conta para a meta de closer')});
   });
   out.closerPlanoMrr=Math.round(cum);
-  out.closerBonusMeta=(cum>0&&cum>=out.closerMetaValor)?(lvC.bonusMeta||0):0;
+  out.closerBonusMeta=(!_novaRegra&&cum>0&&cum>=out.closerMetaValor)?(lvC.bonusMeta||0):0;
   out.closerUpsellTotal=Math.round(out.closerUpsellTotal);
   out.closerTotal=out.closerUpsellComm+out.closerUpsellBonus+out.closerPlanoComm+out.closerBonusMeta;
   return out;
@@ -23346,7 +23373,7 @@ async function calcSDRFromSheets(nivelIdx, month){
       var midKey=fu.meetingId||'';
       var origemFU=(v.origemRaw||'').toLowerCase();
       var clienteNome=_empresaCliente(fu,m2);
-      _sdrCand.push({tel:tel,empresaKey:empresaKey,nomeKey:nomeKey,nomeFirstKey:nomeFirstKey,midKey:midKey,mrr:mrr,origemFU:origemFU,clienteNome:clienteNome,fid:v.fid,isUpsell:String(fu.plano||'').toLowerCase().indexOf('upsell')>=0,valorTotal:parseFloat(fu.contrato)||parseFloat(fu.mensalidade)||0});
+      _sdrCand.push({tel:tel,empresaKey:empresaKey,nomeKey:nomeKey,nomeFirstKey:nomeFirstKey,midKey:midKey,mrr:mrr,origemFU:origemFU,clienteNome:clienteNome,fid:v.fid,closerRaw:(m2&&m2.responsavel)||fu.closerNome||fu.closer||fu.responsavel||'',isUpsell:String(fu.plano||'').toLowerCase().indexOf('upsell')>=0,valorTotal:parseFloat(fu.contrato)||parseFloat(fu.mensalidade)||0});
     });
     // Dedup: maior MRR vence; meetingId > tel > empresa (sem espaços) > nome completo > primeiro nome
     _sdrCand.sort(function(a,b){return b.mrr-a.mrr;});
@@ -23370,9 +23397,17 @@ async function calcSDRFromSheets(nivelIdx, month){
         result.ssVendas++;
         // Upsell agendado via SS (desde nov/2026): 15% do valor do upsell, não os 25% de mensalidade
         var _upSS=sv.isUpsell && month>=JOAO_CLOSER_INICIO;
-        var ssComm2=_upSS?Math.round((sv.valorTotal||sv.mrr)*JOAO_UPSELL_PCT):Math.round(sv.mrr*0.25);
+        var ssComm2, _regraSS;
+        if(month>=JOAO_REGRA_DEZ){
+          // Desde dez/2026: 20% do MRR; upsell que ele só agendou não comissiona (se ele fechou, entra nos 15% de closer)
+          if(sv.isUpsell){ ssComm2=0; _regraSS=normCloserName(sv.closerRaw)==='João'?'Upsell: paga como closer (15%)':'Upsell agendado: não comissiona'; }
+          else { ssComm2=Math.round(sv.mrr*JOAO_SS_PCT_DEZ); _regraSS='20% do MRR'; }
+        } else {
+          ssComm2=_upSS?Math.round((sv.valorTotal||sv.mrr)*JOAO_UPSELL_PCT):Math.round(sv.mrr*0.25);
+          _regraSS=_upSS?'Upsell 15%':'25% do MRR';
+        }
         result.ssComm+=ssComm2;
-        result.vendaDetalhes.push({cliente:sv.clienteNome,mrr:_upSS?Math.round(sv.valorTotal||sv.mrr):sv.mrr,tipo:'Social Selling',regraSS:_upSS?'Upsell 15%':'25% do MRR',comm:ssComm2,acima:true});
+        result.vendaDetalhes.push({cliente:sv.clienteNome,mrr:_upSS?Math.round(sv.valorTotal||sv.mrr):sv.mrr,tipo:'Social Selling',regraSS:_regraSS,comm:ssComm2,acima:ssComm2>0});
       } else {
         result.vendaDetalhes.push({cliente:sv.clienteNome,mrr:sv.mrr,tipo:'Tráfego',comm:0,acima:false,_pending:true});
       }
@@ -23444,6 +23479,19 @@ async function calcSDRFromSheets(nivelIdx, month){
     // Demais planos fechados por ele: regra de closer do plano de carreira (% do MRR acima da meta + bônus de meta).
     var _cl=_calcJoaoCloser(_todasV, month, _sMY, _sMM);
     Object.keys(_cl).forEach(function(k){ result[k]=_cl[k]; });
+    result.bonusComparecimento=0;
+    if(month>=JOAO_REGRA_DEZ){
+      result.regraNova=true;
+      var _cp=_comparecimentoMes(_sMY,_sMM);
+      result.comparecimento=_cp;
+      result.bonusComparecimento=_cp.pct>=JOAO_COMPAREC_META?JOAO_COMPAREC_BONUS:0;
+      // Sai a parte de SDR de agendamento (agora é do agente de IA)
+      result.bonusMeta=0; result.acelerador=0; result.incentivReun=0; result.agenAcima=0; result.comissaoVendas=0;
+      result.vendaDetalhes=(result.vendaDetalhes||[]).filter(function(d){return d.tipo==='Social Selling';});
+      result.ssIncentiv=result.ssReun*30;
+      result.ssTotal=result.ssIncentiv+result.ssComm;
+      result.totalSDR=result.base+result.bonusEquipe+result.bonusComparecimento;
+    }
     result.grandTotal = result.totalSDR + result.ssTotal + (result.closerTotal||0);
 
   }catch(e){
@@ -24425,17 +24473,26 @@ function showReunioesSDRModal(){
 }
 
 function _joaoCloserCardHtml(r){
-  if(!r||!(r.closerVendas&&r.closerVendas.length)) return '';
+  if(!r) return '';
   var f=function(v){return 'R$'+Math.round(v||0).toLocaleString('pt-BR');};
+  var cp='';
+  if(r.regraNova&&r.comparecimento){
+    var pc=Math.round(r.comparecimento.pct*100);
+    cp='<div style="background:rgba(34,197,94,0.06);border:1.5px solid rgba(34,197,94,0.3);border-radius:12px;padding:14px 20px;margin-bottom:14px;display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:10px;">'+
+      '<div><div style="font-family:\'Barlow Condensed\',sans-serif;font-size:11px;letter-spacing:2px;text-transform:uppercase;color:#4ade80;">COMPARECIMENTO DO MÊS (meta 80%)</div>'+
+      '<div style="font-size:12px;color:var(--muted);">'+r.comparecimento.realizadas+' realizadas · '+r.comparecimento.noshow+' no-show</div></div>'+
+      '<div style="font-family:\'Bebas Neue\',sans-serif;font-size:26px;color:'+(pc>=80?'#4ade80':'var(--amber)')+';">'+pc+'% · '+f(r.bonusComparecimento)+'</div></div>';
+  }
+  if(!(r.closerVendas&&r.closerVendas.length)) return cp;
   var linhas=r.closerVendas.map(function(v){return '<div style="display:flex;justify-content:space-between;gap:10px;padding:5px 0;border-bottom:1px solid rgba(255,255,255,0.05);font-size:12px;"><span>'+esc(v.cliente)+' <span style="color:var(--muted);">· '+esc(v.plano)+' '+f(v.valor)+' · '+esc(v.regra)+'</span></span><b style="color:'+(v.comm>0?'#4ade80':'var(--muted)')+';">'+f(v.comm)+'</b></div>';}).join('');
   return '<div style="background:linear-gradient(135deg,rgba(123,47,255,0.12),rgba(123,47,255,0.03));border:1.5px solid rgba(123,47,255,0.35);border-radius:12px;padding:16px 20px;margin-bottom:14px;">'+
     '<div style="font-family:\'Barlow Condensed\',sans-serif;font-size:11px;letter-spacing:2px;text-transform:uppercase;color:var(--purple3);margin-bottom:10px;">VENDAS COMO CLOSER</div>'+
     '<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:10px;margin-bottom:10px;">'+
       '<div style="background:rgba(0,0,0,0.3);border:1px solid var(--border);border-radius:8px;padding:10px;"><div class="m-lbl">Upsell 15%</div><div style="font-family:\'Bebas Neue\',sans-serif;font-size:20px;color:#4ade80;">'+r.closerUpsellQtd+' · '+f(r.closerUpsellComm)+'</div><div style="font-size:10px;color:var(--muted);">vendido '+f(r.closerUpsellTotal)+'</div></div>'+
       '<div style="background:rgba(0,0,0,0.3);border:1px solid var(--border);border-radius:8px;padding:10px;"><div class="m-lbl">Bônus upsell</div><div style="font-family:\'Bebas Neue\',sans-serif;font-size:20px;color:'+(r.closerUpsellBonus?'#fde047':'var(--muted)')+';">'+f(r.closerUpsellBonus)+'</div><div style="font-size:10px;color:var(--muted);">acima de R$15.000 em upsell</div></div>'+
-      '<div style="background:rgba(0,0,0,0.3);border:1px solid var(--border);border-radius:8px;padding:10px;"><div class="m-lbl">Planos (regra closer)</div><div style="font-family:\'Bebas Neue\',sans-serif;font-size:20px;color:var(--cyan);">'+r.closerPlanoQtd+' · '+f(r.closerPlanoComm+r.closerBonusMeta)+'</div><div style="font-size:10px;color:var(--muted);">MRR '+f(r.closerPlanoMrr)+' / meta '+f(r.closerMetaValor)+' ('+esc(r.closerNivel)+')</div></div>'+
+      '<div style="background:rgba(0,0,0,0.3);border:1px solid var(--border);border-radius:8px;padding:10px;"><div class="m-lbl">Planos (regra closer)</div><div style="font-family:\'Bebas Neue\',sans-serif;font-size:20px;color:var(--cyan);">'+r.closerPlanoQtd+' · '+f(r.closerPlanoComm+r.closerBonusMeta)+'</div><div style="font-size:10px;color:var(--muted);">MRR '+f(r.closerPlanoMrr)+(r.closerMetaValor?' / meta '+f(r.closerMetaValor):'')+' ('+esc(r.closerNivel)+')</div></div>'+
       '<div style="background:rgba(0,0,0,0.3);border:1px solid var(--border);border-radius:8px;padding:10px;"><div class="m-lbl">Total closer</div><div style="font-family:\'Bebas Neue\',sans-serif;font-size:20px;color:var(--purple3);">'+f(r.closerTotal)+'</div></div>'+
-    '</div>'+linhas+'</div>';
+    '</div>'+linhas+'</div>'+cp;
 }
 async function triggerSDRCalc(mode){
   var sel = document.getElementById('sdr-auto-'+mode+'-month');
