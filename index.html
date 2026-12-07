@@ -21960,34 +21960,69 @@ function _joaoLvNome(idx, month){
   var s2=SDR_LEVELS[idx]||SDR_LEVELS[0]; return 'SDR '+s2.tier+' '+s2.n;
 }
 function buildSSCTable(){
-  var rows='';
-  var tiers=[
-    {name:'Junior', col:'linear-gradient(135deg,#7A4010,#A05218)', rows:[0,1,2]},
-    {name:'Pleno', col:'linear-gradient(135deg,#0B6E56,#1A8A68)', rows:[3,4,5]},
-    {name:'Senior', col:'linear-gradient(135deg,#2D1160,#4A1C7A)', rows:[6,7,8]}
-  ];
-  var thead="<table><thead><tr><th>Nível</th><th>Meta reuniões SS/mês</th><th>Bônus meta SS</th><th>Meta vendas fechadas/mês</th><th>Comissão closer (% MRR)</th><th>Base</th><th>Mín. garantido</th><th>Progressão</th></tr></thead><tbody>";
   var atual=(_careerLevels&&_careerLevels.joao)||0;
-  tiers.forEach(function(t){
-    rows+="<tr><td colspan='8' style='background:"+t.col+";color:white;font-weight:700;letter-spacing:1px;text-transform:uppercase;padding:8px 14px;'>"+SSC_NOME+" "+t.name+"</td></tr>";
+  var T=[
+    {name:'Junior', icon:'ti-chart-bar', c1:'#C46A20', c2:'#7A4010', bg:'rgba(196,106,32,0.10)', rows:[0,1,2]},
+    {name:'Pleno',  icon:'ti-target-arrow', c1:'#1FB48A', c2:'#0B6E56', bg:'rgba(31,180,138,0.10)', rows:[3,4,5]},
+    {name:'Senior', icon:'ti-rocket', c1:'#8B5CF6', c2:'#4A1C7A', bg:'rgba(139,92,246,0.12)', rows:[6,7,8]}
+  ];
+  var pill=function(txt,col,bg){return '<span style="display:inline-block;padding:4px 12px;border-radius:999px;font-weight:700;font-size:13px;color:'+col+';background:'+bg+';border:1px solid '+col+'33;white-space:nowrap;">'+txt+'</span>';};
+  var money=function(v){return 'R$'+Number(v||0).toLocaleString('pt-BR');};
+  // Cabeçalho
+  var html='<div style="background:radial-gradient(120% 140% at 100% 0%,rgba(123,47,255,0.22),rgba(10,8,20,0) 55%),linear-gradient(180deg,#0f0c1d,#0a0814);border:1px solid rgba(123,47,255,0.25);border-radius:18px;padding:26px 26px 22px;margin-top:6px;">'+
+    '<div style="display:flex;align-items:center;gap:18px;flex-wrap:wrap;margin-bottom:22px;">'+
+      '<div style="font-family:\'Bebas Neue\',sans-serif;font-size:30px;letter-spacing:2px;color:var(--white);padding-right:18px;border-right:1px solid rgba(255,255,255,0.15);">AUDENS</div>'+
+      '<div><div style="font-size:28px;font-weight:800;color:var(--white);line-height:1.1;">Plano de Carreira <span style="color:#a78bfa;">'+SSC_NOME+'</span></div>'+
+      '<div style="font-size:13px;color:var(--muted);margin-top:4px;">Metas, remuneração e progressão de carreira de social selling e fechamento.</div></div>'+
+    '</div>';
+  // Cards dos tiers
+  html+='<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:14px;margin-bottom:20px;">';
+  T.forEach(function(t){
+    var l0=SSC_LEVELS[t.rows[0]], l2=SSC_LEVELS[t.rows[2]];
+    html+='<div style="display:flex;align-items:center;gap:14px;padding:16px 18px;border-radius:14px;background:'+t.bg+';border:1.5px solid '+t.c1+'66;">'+
+      '<div style="width:46px;height:46px;border-radius:12px;display:flex;align-items:center;justify-content:center;background:linear-gradient(135deg,'+t.c1+','+t.c2+');flex-shrink:0;"><i class="ti '+t.icon+'" style="font-size:24px;color:#fff;"></i></div>'+
+      '<div><div style="font-size:17px;font-weight:800;color:var(--white);">'+t.name+'</div>'+
+      '<div style="font-size:12px;color:var(--muted);margin-top:2px;">Meta: '+l0.metaSS+' – '+l2.metaSS+' reuniões SS/mês &nbsp;|&nbsp; Closer: '+Math.round(l0.closerPct*100)+'% – '+Math.round(l2.closerPct*100)+'%</div></div>'+
+    '</div>';
+  });
+  html+='</div>';
+  // Tabela
+  var th=function(icon,txt){return '<th style="text-align:left;padding:12px 10px;font-size:12px;font-weight:700;color:var(--muted);white-space:nowrap;"><i class="ti '+icon+'" style="margin-right:6px;"></i>'+txt+'</th>';};
+  html+='<div style="border:1px solid rgba(255,255,255,0.08);border-radius:14px;overflow-x:auto;background:rgba(0,0,0,0.25);">'+
+    '<table style="width:100%;border-collapse:separate;border-spacing:0;min-width:980px;"><thead><tr>'+
+      th('ti-stack-2','Nível')+th('ti-target','Reuniões SS/mês')+th('ti-gift','Bônus meta')+th('ti-handshake','Vendas fechadas/mês')+th('ti-percentage','Comissão closer')+th('ti-currency-dollar','Base')+th('ti-shield-check','Mín. garantido')+th('ti-stairs-up','Progressão')+
+    '</tr></thead><tbody>';
+  T.forEach(function(t){
+    html+='<tr><td colspan="8" style="padding:0;"><div style="margin:6px 8px;padding:9px 16px;border-radius:10px;background:linear-gradient(90deg,'+t.c2+','+t.c1+'55);color:#fff;font-weight:800;letter-spacing:1px;text-transform:uppercase;font-size:14px;"><i class="ti ti-users" style="margin-right:8px;"></i>'+SSC_NOME+' '+t.name+'</div></td></tr>';
     t.rows.forEach(function(ri){
-      var l=SSC_LEVELS[ri];
-      var promoHtml=l.promoMeses===0?"<span style='color:var(--amber);font-size:11px;'>🏆 Topo</span>":"<span style='color:var(--cyan);font-size:11px;'>"+l.promo+"</span>";
-      rows+="<tr"+(ri===atual?" style='background:rgba(56,189,248,0.08);'":"")+"><td style='font-weight:700;color:"+l.tiercol+";'>"+l.tier+" "+l.n+(ri===atual?" <span style='font-size:10px;color:var(--cyan);'>← atual</span>":"")+"</td>"+
-        "<td style='font-weight:700;color:"+l.tiercol+";'>"+l.metaSS+" reuniões</td>"+
-        "<td style='color:#fde047;'>R$"+l.bonusMeta.toLocaleString('pt-BR')+"</td>"+
-        "<td style='font-weight:700;color:"+l.tiercol+";'>"+l.metaVendas+" venda"+(l.metaVendas>1?"s":"")+"</td>"+
-        "<td style='color:var(--purple3);'>"+Math.round(l.closerPct*100)+"%</td>"+
-        "<td>R$"+l.base.toLocaleString('pt-BR')+"</td>"+
-        "<td style='color:var(--muted);'>R$"+l.minG.toLocaleString('pt-BR')+"</td>"+
-        "<td style='font-size:11px;'>"+promoHtml+"</td></tr>";
+      var l=SSC_LEVELS[ri], isA=ri===atual;
+      var prog=l.promoMeses===0?pill('🏆 Topo','#fbbf24','rgba(251,191,36,0.12)'):'<span style="display:inline-flex;align-items:center;gap:6px;padding:5px 12px;border-radius:10px;font-size:12px;color:var(--white);background:rgba(255,255,255,0.04);border:1px solid rgba(255,255,255,0.12);white-space:nowrap;"><i class="ti ti-calendar"></i>'+esc(l.promo)+'</span>';
+      html+='<tr style="'+(isA?'background:rgba(56,189,248,0.07);':'')+'">'+
+        '<td style="padding:9px 10px;">'+pill(l.tier+' '+l.n,t.c1,t.c1+'1f')+(isA?' <span style="font-size:10px;color:var(--cyan);font-weight:700;">← ATUAL</span>':'')+'</td>'+
+        '<td style="padding:9px 10px;font-weight:800;color:'+t.c1+';">'+l.metaSS+' reuniões</td>'+
+        '<td style="padding:9px 10px;">'+pill(money(l.bonusMeta),'#fde047','rgba(253,224,71,0.10)')+'</td>'+
+        '<td style="padding:9px 10px;font-weight:700;color:var(--white);">'+l.metaVendas+' venda'+(l.metaVendas>1?'s':'')+'</td>'+
+        '<td style="padding:9px 10px;">'+pill(Math.round(l.closerPct*100)+'%','#c4b5fd','rgba(139,92,246,0.15)')+'</td>'+
+        '<td style="padding:9px 10px;color:var(--white);">'+money(l.base)+'</td>'+
+        '<td style="padding:9px 10px;color:var(--muted);">'+money(l.minG)+'</td>'+
+        '<td style="padding:9px 10px;">'+prog+'</td>'+
+      '</tr>';
     });
   });
-  var regras="<div style='padding:14px 18px;border-top:1px solid var(--border);font-size:12px;color:var(--muted);line-height:1.7;'>"+
-    "<b style='color:var(--white);'>Em todos os níveis:</b> 20% do MRR das vendas que vieram do seu social selling · comissão de closer do seu nível sobre o MRR das vendas que você fecha (soma com os 20% se a venda veio do seu SS) · R$30 por reunião de SS realizada · "+
-    "upsell que você fecha: 15% (+R$500 se passar de R$15.000 no mês; upsell que você só agendou não paga) · bônus de R$600 se o comparecimento do mês for de 80% ou mais. "+
-    "<b style='color:var(--white);'>Bateu a meta de reuniões de SS:</b> ganha o bônus de meta do nível. As duas metas (reuniões SS e vendas fechadas) contam para subir de nível.</div>";
-  return '<div class="cb"><div class="cb-hd"><div class="cb-title">Tabela Completa - '+SSC_NOME+'</div></div><div style="overflow-x:auto;">'+thead+rows+'</tbody></table></div>'+regras+'</div>';
+  html+='</tbody></table></div>';
+  // Regras para todos
+  var reg=function(icon,col,txt){return '<div style="display:flex;gap:10px;align-items:flex-start;padding:12px 14px;border-radius:12px;background:rgba(255,255,255,0.03);border:1px solid rgba(255,255,255,0.08);"><i class="ti '+icon+'" style="font-size:20px;color:'+col+';flex-shrink:0;margin-top:1px;"></i><div style="font-size:13px;color:var(--white);line-height:1.45;">'+txt+'</div></div>';};
+  html+='<div style="margin-top:18px;"><div style="font-size:15px;font-weight:800;color:var(--white);margin-bottom:10px;">Valem para todos os níveis</div>'+
+    '<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:10px;">'+
+      reg('ti-brand-instagram','#38bdf8','Social selling paga <b>20% do MRR</b>, fixo.')+
+      reg('ti-calendar-check','#38bdf8','<b>R$ 30</b> por reunião de social selling realizada.')+
+      reg('ti-arrow-big-up-lines','#4ade80','Upsell que ele fecha: <b>15%</b>, mais <b>R$ 500</b> se passar de R$ 15.000 no mês. Upsell que ele só agendou não paga.')+
+      reg('ti-arrows-join','#c4b5fd','Se ele agendou pelo social selling e fechou, <b>soma os 20% com a comissão de closer</b>.')+
+      reg('ti-user-check','#fde047','Bônus de <b>R$ 600</b> se o comparecimento do mês for de <b>80% ou mais</b>.')+
+      reg('ti-trophy','#fbbf24','Bateu a meta de reuniões de SS: ganha o <b>bônus de meta</b> do nível. Para subir de nível, precisa bater <b>as duas metas</b>.')+
+    '</div></div>';
+  html+='</div>';
+  return '<div class="cb" style="background:transparent;border:none;padding:0;">'+html+'</div>';
 }
 async function calcSSCHistory(nivelIdx){
   var lv=SSC_LEVELS[nivelIdx]; if(!lv||lv.promoMeses===0) return null;
