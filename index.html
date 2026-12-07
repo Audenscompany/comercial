@@ -17677,7 +17677,7 @@ function buildCCCloser(r, mesLabel, lvNome){
     rowsPad += '<tr style="background:rgba(255,255,255,0.02);"><td colspan="5" style="padding:6px 14px;"><div style="font-size:10px;letter-spacing:1.5px;text-transform:uppercase;color:#888;font-family:DM Mono,monospace;">Detalhamento por contrato</div></td></tr>';
     _contratoVD.forEach(function(d){
       rowsPad += '<tr style="opacity:'+(d.acima?1:0.5)+'"><td style="padding-left:28px;"><div class="td-label" style="font-size:12px;">'+d.cliente+'</div></td>'+
-        '<td><div class="td-detail">'+d.tipo+(d.acima?' · acima do threshold':' · abaixo do threshold')+'</div></td>'+
+        '<td><div class="td-detail">'+d.tipo+(d.regraSS?' · '+d.regraSS:(d.acima?' · acima do threshold':' · abaixo do threshold'))+'</div></td>'+
         '<td>—</td><td>'+fmt(d.mrr||0)+'</td>'+(d.acima&&d.comm>0?'<td>'+fmt(d.comm)+'</td>':'<td class="td-zero">—</td>')+'</tr>';
     });
   }
@@ -17740,7 +17740,7 @@ function buildCCSDR(r, mesLabel, lvNome){
   // incentivReun = agendamentos acima da meta × R$12 — ssIncentiv = reunioes SS × R$30
   if((r.incentivReun||0)>0) rowsSS += '<tr><td><div class="td-label">Incentivo por Reunião <span class="td-badge badge-ss">SS</span></div></td><td><div class="td-detail">Agendamentos acima da meta</div></td><td>'+(r.agenAcima||0)+'</td><td>'+fmt(_lvS.incentivReun||0)+'</td><td>'+fmt(r.incentivReun||0)+'</td></tr>';
   if((r.ssIncentiv||0)>0) rowsSS += '<tr><td><div class="td-label">Bônus Reunião SS <span class="td-badge badge-ss">SS</span></div></td><td><div class="td-detail">Reuniões Social Selling</div></td><td>'+(r.ssReun||0)+'</td><td>R$ 30,00</td><td>'+fmt(r.ssIncentiv||0)+'</td></tr>';
-  if((r.ssComm||0)>0) rowsSS += '<tr><td><div class="td-label">Comissão SS 25% <span class="td-badge badge-ss">SS</span></div></td><td><div class="td-detail">Vendas via Social Selling</div></td><td>'+(r.ssVendas||0)+'</td><td>—</td><td>'+fmt(r.ssComm||0)+'</td></tr>';
+  if((r.ssComm||0)>0) rowsSS += '<tr><td><div class="td-label">Comissão SS <span class="td-badge badge-ss">SS</span></div></td><td><div class="td-detail">Vendas via Social Selling (25% do MRR; upsell 15%)</div></td><td>'+(r.ssVendas||0)+'</td><td>—</td><td>'+fmt(r.ssComm||0)+'</td></tr>';
   if((r.comissaoVendas||0)>0) rowsSS += '<tr><td><div class="td-label">Comissão por Venda (SDR)</div></td><td><div class="td-detail">Vendas de tráfego agendadas por ele, acima do threshold</div></td><td>—</td><td>—</td><td>'+fmt(r.comissaoVendas||0)+'</td></tr>';
   // Per-sale breakdown
   if(r.vendaDetalhes&&r.vendaDetalhes.length){
@@ -17748,7 +17748,7 @@ function buildCCSDR(r, mesLabel, lvNome){
     r.vendaDetalhes.forEach(function(d){
       var tipoTag=d.tipo==='Social Selling'?'<span class="td-badge badge-ss">SS</span>':'<span class="td-badge" style="background:#6B2FA022;color:#9B5FD0;border-color:#6B2FA0;">TRF</span>';
       rowsSS += '<tr style="opacity:'+(d.acima?1:0.5)+';"><td style="padding-left:28px;"><div class="td-label" style="font-size:12px;">'+d.cliente+' '+tipoTag+'</div></td>'+
-        '<td><div class="td-detail">'+d.tipo+(d.acima?' · acima do threshold':' · abaixo do threshold')+'</div></td>'+
+        '<td><div class="td-detail">'+d.tipo+(d.regraSS?' · '+d.regraSS:(d.acima?' · acima do threshold':' · abaixo do threshold'))+'</div></td>'+
         '<td>—</td><td>'+fmt(d.mrr||0)+'</td>'+(d.acima&&d.comm>0?'<td>'+fmt(d.comm)+'</td>':'<td class="td-zero">—</td>')+'</tr>';
     });
   }
@@ -23346,7 +23346,7 @@ async function calcSDRFromSheets(nivelIdx, month){
       var midKey=fu.meetingId||'';
       var origemFU=(v.origemRaw||'').toLowerCase();
       var clienteNome=_empresaCliente(fu,m2);
-      _sdrCand.push({tel:tel,empresaKey:empresaKey,nomeKey:nomeKey,nomeFirstKey:nomeFirstKey,midKey:midKey,mrr:mrr,origemFU:origemFU,clienteNome:clienteNome,fid:v.fid});
+      _sdrCand.push({tel:tel,empresaKey:empresaKey,nomeKey:nomeKey,nomeFirstKey:nomeFirstKey,midKey:midKey,mrr:mrr,origemFU:origemFU,clienteNome:clienteNome,fid:v.fid,isUpsell:String(fu.plano||'').toLowerCase().indexOf('upsell')>=0,valorTotal:parseFloat(fu.contrato)||parseFloat(fu.mensalidade)||0});
     });
     // Dedup: maior MRR vence; meetingId > tel > empresa (sem espaços) > nome completo > primeiro nome
     _sdrCand.sort(function(a,b){return b.mrr-a.mrr;});
@@ -23368,9 +23368,11 @@ async function calcSDRFromSheets(nivelIdx, month){
       result.vendas++;
       if(sv.origemFU.includes('social')){
         result.ssVendas++;
-        var ssComm2=Math.round(sv.mrr*0.25);
+        // Upsell agendado via SS (desde nov/2026): 15% do valor do upsell, não os 25% de mensalidade
+        var _upSS=sv.isUpsell && month>=JOAO_CLOSER_INICIO;
+        var ssComm2=_upSS?Math.round((sv.valorTotal||sv.mrr)*JOAO_UPSELL_PCT):Math.round(sv.mrr*0.25);
         result.ssComm+=ssComm2;
-        result.vendaDetalhes.push({cliente:sv.clienteNome,mrr:sv.mrr,tipo:'Social Selling',comm:ssComm2,acima:true});
+        result.vendaDetalhes.push({cliente:sv.clienteNome,mrr:_upSS?Math.round(sv.valorTotal||sv.mrr):sv.mrr,tipo:'Social Selling',regraSS:_upSS?'Upsell 15%':'25% do MRR',comm:ssComm2,acima:true});
       } else {
         result.vendaDetalhes.push({cliente:sv.clienteNome,mrr:sv.mrr,tipo:'Tráfego',comm:0,acima:false,_pending:true});
       }
@@ -24483,7 +24485,7 @@ async function triggerSDRCalc(mode){
         '<div style="display:grid;grid-template-columns:1fr 1fr 1fr 1fr;gap:10px;">'+
           '<div style="background:rgba(0,0,0,0.3);border:1px solid var(--border);border-radius:8px;padding:10px;"><div class="m-lbl">Incent. Reuniões</div><div style="font-family:\'Bebas Neue\',sans-serif;font-size:20px;color:var(--cyan);">'+acima+'×R$'+lv.incentivReun+'=R$'+r.incentivReun+'</div></div>'+
           '<div style="background:rgba(0,0,0,0.3);border:1px solid var(--border);border-radius:8px;padding:10px;"><div class="m-lbl">Reuniões SS</div><div style="font-family:\'Bebas Neue\',sans-serif;font-size:20px;color:var(--cyan);">'+r.ssReun+'×R$30=R$'+r.ssIncentiv+'</div></div>'+
-          '<div style="background:rgba(0,0,0,0.3);border:1px solid var(--border);border-radius:8px;padding:10px;"><div class="m-lbl">Comissão SS 25%</div><div style="font-family:\'Bebas Neue\',sans-serif;font-size:20px;color:#4ade80;">R$'+r.ssComm.toFixed(0)+'</div></div>'+
+          '<div style="background:rgba(0,0,0,0.3);border:1px solid var(--border);border-radius:8px;padding:10px;"><div class="m-lbl">Comissão SS</div><div style="font-family:\'Bebas Neue\',sans-serif;font-size:20px;color:#4ade80;">R$'+r.ssComm.toFixed(0)+'</div></div>'+
           '<div style="background:rgba(0,0,0,0.3);border:1px solid var(--border);border-radius:8px;padding:10px;"><div class="m-lbl">Total SS</div><div style="font-family:\'Bebas Neue\',sans-serif;font-size:20px;color:var(--purple3);">R$'+r.ssTotal.toFixed(0)+'</div></div>'+
         '</div>'+
       '</div>':'')+
