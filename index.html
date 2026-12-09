@@ -32757,6 +32757,22 @@ var _igAutoPost=true, _igMidias=null, _igMidiasAt=0;
 function _igPostApi(body){ return fetch(RECEBERLEAD_URL+'/ig-publicar?secret='+WEBHOOK_SECRET,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(Object.assign({secret:WEBHOOK_SECRET},body))}).then(function(r){return r.json();}).catch(function(){return {ok:false,erro:'sem conexão com o servidor'};}); }
 function _igTitulo(ev){ return String((ev.slideTitles||[])[0]||ev.roteiro||'').replace(/\s+/g,' ').slice(0,70)||'(sem título)'; }
 function _igQuando(ev){ try{ return new Date(String(ev.dataHora).slice(0,16)+':00-03:00').toLocaleString('pt-BR',{weekday:'short',day:'2-digit',month:'2-digit',hour:'2-digit',minute:'2-digit',timeZone:'America/Sao_Paulo'}); }catch(e){ return ev.dataHora||''; } }
+// prévia do reel que veio da pasta do Drive: vídeo + legenda exatamente como vai pro Instagram
+function igPreviaReel(id){
+  var ev=(_igCalendario||{})[id]; if(!ev||!ev.drive)return;
+  var fid=(ev.drive.ids||[])[0], m=document.getElementById('igPrevModal'); if(m)m.remove();
+  m=document.createElement('div'); m.id='igPrevModal';
+  m.style.cssText='position:fixed;inset:0;background:rgba(0,0,0,.8);z-index:9999;display:flex;align-items:center;justify-content:center;padding:16px;';
+  m.onclick=function(e){ if(e.target===m)m.remove(); };
+  m.innerHTML='<div style="background:var(--card);border:1px solid var(--border);border-radius:14px;max-width:880px;width:100%;max-height:92vh;overflow:auto;display:flex;flex-wrap:wrap;gap:16px;padding:16px;">'+
+    '<div style="flex:0 0 320px;max-width:100%;"><iframe src="https://drive.google.com/file/d/'+encodeURIComponent(fid)+'/preview" style="width:100%;aspect-ratio:9/16;border:0;border-radius:10px;background:#000;" allow="autoplay"></iframe>'+
+    '<a href="https://drive.google.com/file/d/'+encodeURIComponent(fid)+'/view" target="_blank" style="display:block;margin-top:8px;font-size:12px;color:#e1306c;">Abrir no Drive <i class="ti ti-external-link"></i></a></div>'+
+    '<div style="flex:1;min-width:240px;"><div style="display:flex;justify-content:space-between;align-items:start;gap:8px;"><div><div style="font-size:15px;font-weight:700;color:var(--white);">'+esc(ev.drive.nome||'Reel')+'</div><div style="font-size:12px;color:var(--muted);margin-top:2px;">'+_igQuando(ev)+' · '+esc((ev.drive.arquivos||[])[0]||'')+'</div></div><button class="btn btn-outline" style="font-size:12px;padding:4px 10px;" onclick="document.getElementById(\'igPrevModal\').remove()">✕</button></div>'+
+    '<div style="font-size:11px;color:var(--muted);margin:14px 0 6px;font-weight:700;text-transform:uppercase;">Legenda que vai no post</div>'+
+    '<div style="white-space:pre-wrap;font-size:13px;line-height:1.5;color:var(--white);background:var(--bg2);border:1px solid var(--border);border-radius:10px;padding:12px;max-height:55vh;overflow:auto;">'+(ev.legenda?esc(ev.legenda):'<span style="color:var(--amber);">Sem legenda: vai sair só o vídeo.</span>')+'</div>'+
+    '<div style="font-size:11px;color:var(--muted);margin-top:10px;">Se não for esse vídeo ou a legenda estiver errada, clique em Cancelar na lista e me fala no Telegram da Bia.</div></div></div>';
+  document.body.appendChild(m);
+}
 function igRenderPublicar(){
   var p=document.getElementById('ig-pane-publicar');if(!p)return;
   try{ fbDb.ref('config/bia/autoPost').once('value').then(function(s){ var v=s.val(); var novo=(v!==false); if(novo!==_igAutoPost){ _igAutoPost=novo; igRenderPublicar(); } }); }catch(e){}
@@ -32768,11 +32784,12 @@ function igRenderPublicar(){
   function tag(s){ return '<span style="font-size:10px;font-weight:700;color:'+(cor[s]||'var(--muted)')+';background:rgba(0,0,0,.3);padding:2px 8px;border-radius:5px;text-transform:uppercase;">'+({agendado:'agendado',publicando:'publicando…',publicado:'publicado',erro:'erro',rascunho:'rascunho',pronto:'pronto'}[s]||s)+'</span>'; }
   function linha(e,botoes){ var id=e[0],ev=e[1];
     return '<div style="display:flex;align-items:center;gap:12px;padding:12px 16px;border-bottom:1px solid var(--border);">'+
-      (ev.slides&&ev.slides[0]?'<img src="'+ev.slides[0]+'" style="width:46px;height:58px;object-fit:cover;border-radius:6px;flex-shrink:0;" loading="lazy">':'')+
-      '<div style="flex:1;min-width:0;"><div style="font-size:13px;font-weight:600;color:var(--white);">'+_igQuando(ev)+' · <span style="color:var(--muted);font-weight:400;">'+(ev.tipo==='carrossel'?'carrossel '+(ev.slides||[]).length+' slides':'post')+(ev.origem==='bia'?' · Bia':'')+'</span></div>'+
+      (ev.slides&&ev.slides[0]?'<img src="'+ev.slides[0]+'" style="width:46px;height:58px;object-fit:cover;border-radius:6px;flex-shrink:0;" loading="lazy">':(ev.drive&&ev.drive.ids&&ev.drive.ids[0]?'<div onclick="igPreviaReel(\''+id+'\')" title="Ver o reel" style="width:46px;height:58px;border-radius:6px;flex-shrink:0;background:linear-gradient(135deg,#833ab4,#e1306c);display:flex;align-items:center;justify-content:center;cursor:pointer;"><i class="ti ti-player-play-filled" style="color:#fff;font-size:20px;"></i></div>':''))+
+      '<div style="flex:1;min-width:0;"><div style="font-size:13px;font-weight:600;color:var(--white);">'+_igQuando(ev)+' · <span style="color:var(--muted);font-weight:400;">'+(ev.tipo==='carrossel'?'carrossel '+(ev.slides||[]).length+' slides':ev.tipo==='reel'?'reel':'post')+(ev.origem==='bia'?' · Bia':ev.origem==='drive'?' · pasta do Drive':'')+'</span></div>'+
       '<div style="font-size:12px;color:var(--muted);overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">'+esc(_igTitulo(ev))+'</div>'+
       (ev.erro&&ev.status==='erro'?'<div style="font-size:11px;color:var(--red);margin-top:2px;">'+esc(String(ev.erro).slice(0,160))+'</div>':'')+'</div>'+
       tag(ev.status||'rascunho')+
+      (ev.drive&&ev.drive.ids&&ev.drive.ids[0]?'<button class="btn btn-outline" style="font-size:11px;padding:5px 9px;" onclick="igPreviaReel(\''+id+'\')"><i class="ti ti-eye"></i> Prévia</button>':'')+
       (ev.resultado&&ev.resultado.permalink?'<a href="'+ev.resultado.permalink+'" target="_blank" class="btn btn-outline" style="font-size:11px;padding:4px 8px;text-decoration:none;"><i class="ti ti-external-link"></i> Ver</a>':'')+
       botoes(id,ev)+'</div>'; }
   var bt=function(lbl,fn,cl){ return '<button class="btn '+(cl||'btn-outline')+'" style="font-size:11px;padding:5px 9px;'+(cl?'background:#e1306c;':'')+'" onclick="'+fn+'">'+lbl+'</button>'; };
