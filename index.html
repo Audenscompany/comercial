@@ -32680,90 +32680,62 @@ function igCarregarNoGerador(id){
   })();
 }
 
+// v9.52: publicação real no Instagram pelo servidor (Bia + CRM). Agendado = sai sozinho na hora; o CRM mostra o que está no perfil de verdade.
+var _igAutoPost=true, _igMidias=null, _igMidiasAt=0;
+function _igPostApi(body){ return fetch(RECEBERLEAD_URL+'/ig-publicar?secret='+WEBHOOK_SECRET,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(Object.assign({secret:WEBHOOK_SECRET},body))}).then(function(r){return r.json();}).catch(function(){return {ok:false,erro:'sem conexão com o servidor'};}); }
+function _igTitulo(ev){ return String((ev.slideTitles||[])[0]||ev.roteiro||'').replace(/\s+/g,' ').slice(0,70)||'(sem título)'; }
+function _igQuando(ev){ try{ return new Date(String(ev.dataHora).slice(0,16)+':00-03:00').toLocaleString('pt-BR',{weekday:'short',day:'2-digit',month:'2-digit',hour:'2-digit',minute:'2-digit',timeZone:'America/Sao_Paulo'}); }catch(e){ return ev.dataHora||''; } }
 function igRenderPublicar(){
   var p=document.getElementById('ig-pane-publicar');if(!p)return;
-  var now=Date.now();
-  var all=Object.entries(_igCalendario||{}).sort(function(a,b){return new Date(a[1].dataHora)-new Date(b[1].dataHora);});
-  var prontos=all.filter(function(e){return e[1]&&e[1].status==='pronto';});
-  var sc=function(s){return{rascunho:'var(--muted)',pronto:'var(--cyan)',publicando:'var(--amber)',publicado:'var(--green)',erro:'var(--red)'}[s]||'var(--muted)';};
-  var html='<div id="ig-pub-lim" style="margin-bottom:14px;font-size:13px;color:var(--muted);"><i class="ti ti-loader"></i> Verificando limite...</div>'+
-    '<div class="cb" style="margin-bottom:16px;"><div class="cb-hd"><div class="cb-title"><i class="ti ti-send" style="color:#e1306c;margin-right:6px;"></i>Prontos para publicar</div><div style="font-size:11px;color:var(--muted);">'+prontos.length+' posts</div></div><div style="padding:0;">'+
-    (prontos.length?prontos.map(function(e){var id=e[0],ev=e[1];var isU=new Date(ev.dataHora).getTime()<=now;
-      return '<div style="display:flex;align-items:center;gap:12px;padding:14px 16px;border-bottom:1px solid var(--border);'+(isU?'background:rgba(225,48,108,0.05)':'')+'">'+
-        '<div style="flex:1;min-width:0;">'+
-          '<div style="font-size:13px;font-weight:600;color:'+(isU?'#e1306c':'var(--white)')+';margin-bottom:2px;">'+
-            new Date(ev.dataHora).toLocaleString('pt-BR',{day:'2-digit',month:'2-digit',hour:'2-digit',minute:'2-digit'})+
-            (isU?' <span style="font-size:10px;background:#e1306c;color:white;padding:1px 6px;border-radius:4px;margin-left:6px;">AGORA</span>':'')+
-          '</div>'+
-          '<div style="font-size:11px;color:var(--muted);">'+(ev.tipo||'post')+' · '+(ev.slides||[]).length+' slides</div>'+
-        '</div>'+
-        '<div style="display:flex;gap:8px;">'+
-          '<button class="btn btn-outline" style="font-size:11px;padding:4px 8px;" onclick="igModalPost(\''+id+'\')"><i class="ti ti-edit"></i></button>'+
-          '<button class="btn btn-primary" style="background:#e1306c;font-size:12px;" id="ig-pb-'+id+'" onclick="igPublicar(\''+id+'\')"><i class="ti ti-send"></i> Publicar</button>'+
-        '</div>'+
-      '</div>';}).join(''):'<div style="padding:24px;text-align:center;color:var(--muted);"><i class="ti ti-check" style="font-size:24px;display:block;margin-bottom:8px;color:var(--green);"></i>Nenhum post com status "pronto"<br><span style="font-size:12px;">Mude o status no Calendário para publicar.</span></div>')+
-    '</div></div>'+
-    '<div class="cb"><div class="cb-hd"><div class="cb-title">Todos os posts</div><div style="font-size:11px;color:var(--muted);">'+all.length+' total</div></div><div style="padding:0;">'+
-    (all.length?all.map(function(e){var id=e[0],ev=e[1];
-      return '<div style="display:flex;align-items:center;gap:12px;padding:10px 16px;border-bottom:1px solid var(--border);">'+
-        '<div style="flex:1;min-width:0;">'+
-          '<div style="font-size:12px;font-weight:600;color:var(--white);">'+new Date(ev.dataHora).toLocaleString('pt-BR',{day:'2-digit',month:'2-digit',hour:'2-digit',minute:'2-digit'})+'</div>'+
-          '<div style="font-size:11px;color:var(--muted);">'+(ev.tipo||'post')+'</div>'+
-        '</div>'+
-        '<span style="font-size:10px;font-weight:700;color:'+sc(ev.status)+';background:rgba(0,0,0,0.3);padding:2px 8px;border-radius:5px;text-transform:uppercase;">'+ev.status+'</span>'+
-        (ev.resultado&&ev.resultado.permalink?'<a href="'+ev.resultado.permalink+'" target="_blank" style="color:var(--purple3);font-size:13px;" title="Ver no Instagram"><i class="ti ti-external-link"></i></a>':'')+
-        (ev.erro?'<span title="'+ev.erro.substring(0,200)+'" style="color:var(--red);cursor:help;font-size:13px;"><i class="ti ti-alert-circle"></i></span>':'')+
-      '</div>';}).join(''):'<div style="padding:24px;text-align:center;color:var(--muted);">Nenhum post no calendário</div>')+
-    '</div></div>';
-  p.innerHTML=html;
-  igFetchLimit().then(function(u){var el=document.getElementById('ig-pub-lim');if(el)el.innerHTML='<i class="ti ti-info-circle" style="color:var(--amber);margin-right:4px;"></i>Limite diário: <b style="color:var(--white);">'+u+'/100</b> publicações usadas hoje';}).catch(function(){var el=document.getElementById('ig-pub-lim');if(el)el.innerHTML='';});
+  try{ fbDb.ref('config/bia/autoPost').once('value').then(function(s){ var v=s.val(); var novo=(v!==false); if(novo!==_igAutoPost){ _igAutoPost=novo; igRenderPublicar(); } }); }catch(e){}
+  var all=Object.entries(_igCalendario||{}).filter(function(e){return e[1];}).sort(function(a,b){return String(a[1].dataHora).localeCompare(String(b[1].dataHora));});
+  var ag=all.filter(function(e){return e[1].status==='agendado'||e[1].status==='publicando';});
+  var pend=all.filter(function(e){return /^(rascunho|pronto|erro)$/.test(e[1].status||'rascunho');});
+  var pub=all.filter(function(e){return e[1].status==='publicado';}).reverse().slice(0,12);
+  var cor={agendado:'#a855f7',publicando:'var(--amber)',publicado:'var(--green)',erro:'var(--red)',rascunho:'var(--muted)',pronto:'var(--cyan)'};
+  function tag(s){ return '<span style="font-size:10px;font-weight:700;color:'+(cor[s]||'var(--muted)')+';background:rgba(0,0,0,.3);padding:2px 8px;border-radius:5px;text-transform:uppercase;">'+({agendado:'agendado',publicando:'publicando…',publicado:'publicado',erro:'erro',rascunho:'rascunho',pronto:'pronto'}[s]||s)+'</span>'; }
+  function linha(e,botoes){ var id=e[0],ev=e[1];
+    return '<div style="display:flex;align-items:center;gap:12px;padding:12px 16px;border-bottom:1px solid var(--border);">'+
+      (ev.slides&&ev.slides[0]?'<img src="'+ev.slides[0]+'" style="width:46px;height:58px;object-fit:cover;border-radius:6px;flex-shrink:0;" loading="lazy">':'')+
+      '<div style="flex:1;min-width:0;"><div style="font-size:13px;font-weight:600;color:var(--white);">'+_igQuando(ev)+' · <span style="color:var(--muted);font-weight:400;">'+(ev.tipo==='carrossel'?'carrossel '+(ev.slides||[]).length+' slides':'post')+(ev.origem==='bia'?' · Bia':'')+'</span></div>'+
+      '<div style="font-size:12px;color:var(--muted);overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">'+esc(_igTitulo(ev))+'</div>'+
+      (ev.erro&&ev.status==='erro'?'<div style="font-size:11px;color:var(--red);margin-top:2px;">'+esc(String(ev.erro).slice(0,160))+'</div>':'')+'</div>'+
+      tag(ev.status||'rascunho')+
+      (ev.resultado&&ev.resultado.permalink?'<a href="'+ev.resultado.permalink+'" target="_blank" class="btn btn-outline" style="font-size:11px;padding:4px 8px;text-decoration:none;"><i class="ti ti-external-link"></i> Ver</a>':'')+
+      botoes(id,ev)+'</div>'; }
+  var bt=function(lbl,fn,cl){ return '<button class="btn '+(cl||'btn-outline')+'" style="font-size:11px;padding:5px 9px;'+(cl?'background:#e1306c;':'')+'" onclick="'+fn+'">'+lbl+'</button>'; };
+  var H='<div style="display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;margin-bottom:14px;padding:12px 16px;background:var(--card2);border:1px solid var(--border);border-radius:12px;">'+
+    '<div style="font-size:13px;color:var(--white);"><b>Postagem automática</b> <span style="color:var(--muted);">— o que você aprova com a Bia (ou marca como agendado aqui) é publicado sozinho no @lucasramong_ na hora marcada.</span></div>'+
+    '<button onclick="igToggleAuto()" style="padding:6px 14px;border-radius:999px;border:none;font-weight:700;cursor:pointer;background:'+(_igAutoPost?'var(--green)':'var(--card)')+';color:'+(_igAutoPost?'#04130a':'var(--muted)')+';">'+(_igAutoPost?'● Ligada':'○ Pausada')+'</button></div>';
+  H+='<div class="cb" style="margin-bottom:16px;"><div class="cb-hd"><div class="cb-title"><i class="ti ti-calendar-time" style="color:#a855f7;margin-right:6px;"></i>Vai ser publicado</div><div style="font-size:11px;color:var(--muted);">'+ag.length+'</div></div><div>'+
+    (ag.length?ag.map(function(e){return linha(e,function(id){return '<div style="display:flex;gap:6px;">'+bt('<i class="ti ti-send"></i> Agora','igPublicar(\''+id+'\')','btn-primary')+bt('Cancelar','igMudarStatus(\''+id+'\',\'cancelar\')')+bt('<i class="ti ti-edit"></i>','igModalPost(\''+id+'\')')+'</div>';});}).join(''):'<div style="padding:20px;text-align:center;color:var(--muted);font-size:13px;">Nada agendado. Aprova um conteúdo com a Bia ou agenda um rascunho abaixo.</div>')+'</div></div>';
+  H+='<div class="cb" style="margin-bottom:16px;"><div class="cb-hd"><div class="cb-title">Rascunhos e erros (não publicam sozinhos)</div><div style="font-size:11px;color:var(--muted);">'+pend.length+'</div></div><div>'+
+    (pend.length?pend.map(function(e){return linha(e,function(id){return '<div style="display:flex;gap:6px;">'+bt('<i class="ti ti-calendar-plus"></i> Agendar','igMudarStatus(\''+id+'\',\'agendar\')')+bt('<i class="ti ti-send"></i> Agora','igPublicar(\''+id+'\')','btn-primary')+bt('<i class="ti ti-edit"></i>','igModalPost(\''+id+'\')')+'</div>';});}).join(''):'<div style="padding:16px;text-align:center;color:var(--muted);font-size:13px;">Nenhum.</div>')+'</div></div>';
+  H+='<div class="cb" style="margin-bottom:16px;"><div class="cb-hd"><div class="cb-title"><i class="ti ti-circle-check" style="color:var(--green);margin-right:6px;"></i>Publicados pelo sistema</div></div><div>'+
+    (pub.length?pub.map(function(e){return linha(e,function(){return '';});}).join(''):'<div style="padding:16px;text-align:center;color:var(--muted);font-size:13px;">Ainda nenhum.</div>')+'</div></div>';
+  H+='<div class="cb"><div class="cb-hd"><div class="cb-title"><i class="ti ti-brand-instagram" style="color:#e1306c;margin-right:6px;"></i>No seu perfil agora</div><button class="btn btn-outline" style="font-size:11px;padding:4px 8px;" onclick="_igMidiasAt=0;igCarregarMidias(true)"><i class="ti ti-refresh"></i></button></div><div id="ig-midias" style="padding:14px;display:grid;grid-template-columns:repeat(auto-fill,minmax(120px,1fr));gap:8px;"><div style="color:var(--muted);font-size:13px;">Carregando…</div></div></div>';
+  p.innerHTML=H;
+  igCarregarMidias(false);
 }
-async function igFetchLimit(){
-  var _tk=_igConfig.accessToken||(metaToken&&metaToken.access_token)||'';if(!_tk||!_igConfig.igUserId)return '?';
-  var r=await fetch('https://graph.facebook.com/v21.0/'+_igConfig.igUserId+'/content_publishing_limit?fields=config,quota_usage&access_token='+_tk);
-  var d=await r.json();return(d.data&&d.data[0])?d.data[0].quota_usage||0:'?';
+function igCarregarMidias(forcar){
+  var el=function(){return document.getElementById('ig-midias');};
+  var pintar=function(){ var e=el(); if(!e)return; if(!_igMidias||!_igMidias.length){ e.innerHTML='<div style="color:var(--muted);font-size:13px;">Não consegui ler o perfil agora.</div>'; return; }
+    e.innerHTML=_igMidias.map(function(m){ var img=m.media_type==='VIDEO'?(m.thumbnail_url||''):(m.media_url||m.thumbnail_url||''); var d=m.timestamp?new Date(m.timestamp).toLocaleDateString('pt-BR',{day:'2-digit',month:'2-digit'}):'';
+      return '<a href="'+(m.permalink||'#')+'" target="_blank" style="position:relative;display:block;aspect-ratio:4/5;border-radius:8px;overflow:hidden;background:var(--card2);">'+(img?'<img src="'+img+'" style="width:100%;height:100%;object-fit:cover;" loading="lazy">':'')+
+        '<span style="position:absolute;left:6px;bottom:6px;font-size:10px;background:rgba(0,0,0,.65);color:#fff;padding:1px 6px;border-radius:4px;">'+d+(m.media_type==='CAROUSEL_ALBUM'?' · carrossel':m.media_type==='VIDEO'?' · vídeo':'')+'</span></a>'; }).join(''); };
+  if(!forcar && _igMidias && Date.now()-_igMidiasAt<5*60000){ pintar(); return; }
+  _igPostApi({acao:'midias'}).then(function(j){ if(j&&j.ok){ _igMidias=j.midias; _igMidiasAt=Date.now(); } pintar(); });
 }
+function igToggleAuto(){ _igAutoPost=!_igAutoPost; try{ fbDb.ref('config/bia/autoPost').set(_igAutoPost); }catch(e){} showSheetToast(_igAutoPost?'Postagem automática ligada':'Postagem automática pausada: nada sai sozinho até religar',false); igRenderPublicar(); }
+async function igMudarStatus(id,acao){ var j=await _igPostApi({acao:acao,id:id}); if(!j.ok) showSheetToast('Não deu: '+(j.erro||''),true); else showSheetToast(acao==='agendar'?'Agendado: sai sozinho no horário':'Agendamento cancelado (virou rascunho)',false); setTimeout(igRenderPublicar,400); }
+async function igFetchLimit(){ return '?'; }
 async function igPublicar(id){
   var ev=_igCalendario[id];if(!ev){showSheetToast('Post não encontrado',true);return;}
-  var btn=document.getElementById('ig-pb-'+id);if(btn){btn.disabled=true;btn.innerHTML='<i class="ti ti-loader-2"></i> Publicando...';}
-  var tk=_igConfig.accessToken||(metaToken&&metaToken.access_token)||'',uid=_igConfig.igUserId;
-  try{
-    await fbDb.ref('instagram/calendario/'+id).update({status:'publicando'});
-    var slides=ev.slides||[];
-    if(!slides.length)throw new Error('Nenhum slide/imagem configurado. Use o Gerador de Carrossel → "Instagram" para adicionar imagens.');
-    var contId;
-    if(slides.length===1){
-      var r1=await (await fetch('https://graph.facebook.com/v21.0/'+uid+'/media',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({image_url:slides[0],caption:ev.legenda||'',access_token:tk})})).json();
-      if(r1.error)throw new Error(r1.error.message);contId=r1.id;
-    }else{
-      var cids=[];
-      for(var i2=0;i2<Math.min(slides.length,10);i2++){
-        var rc=await (await fetch('https://graph.facebook.com/v21.0/'+uid+'/media',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({image_url:slides[i2],is_carousel_item:true,access_token:tk})})).json();
-        if(rc.error)throw new Error('Slide '+(i2+1)+': '+rc.error.message);cids.push(rc.id);
-      }
-      var rp=await (await fetch('https://graph.facebook.com/v21.0/'+uid+'/media',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({media_type:'CAROUSEL',children:cids.join(','),caption:ev.legenda||'',access_token:tk})})).json();
-      if(rp.error)throw new Error(rp.error.message);contId=rp.id;
-    }
-    var ready=false;
-    for(var t=0;t<45;t++){
-      await new Promise(function(r){setTimeout(r,2000);});
-      var ds=await (await fetch('https://graph.facebook.com/v21.0/'+contId+'?fields=status_code&access_token='+tk)).json();
-      if(ds.status_code==='FINISHED'){ready=true;break;}
-      if(ds.status_code==='ERROR')throw new Error('Processamento falhou (ERROR). Verifique se as URLs das imagens são públicas e acessíveis.');
-    }
-    if(!ready)throw new Error('Timeout: processamento demorou mais de 90s.');
-    var dpub=await (await fetch('https://graph.facebook.com/v21.0/'+uid+'/media_publish',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({creation_id:contId,access_token:tk})})).json();
-    if(dpub.error)throw new Error(dpub.error.message);
-    var dlink=await (await fetch('https://graph.facebook.com/v21.0/'+dpub.id+'?fields=permalink&access_token='+tk)).json();
-    var res={igMediaId:dpub.id,permalink:dlink.permalink||'',publicadoEm:new Date().toISOString()};
-    await fbDb.ref('instagram/calendario/'+id).update({status:'publicado',resultado:res,erro:''});
-    showSheetToast('✅ Publicado! '+res.permalink,false);igRenderPublicar();
-  }catch(e){
-    await fbDb.ref('instagram/calendario/'+id).update({status:'erro',erro:e.message});
-    showSheetToast('Erro ao publicar: '+e.message,true);
-    if(btn){btn.disabled=false;btn.innerHTML='<i class="ti ti-refresh"></i> Tentar novamente';}
-    igRenderPublicar();
-  }
+  if(!confirm('Publicar agora no @lucasramong_?\n\n'+_igTitulo(ev)))return;
+  showSheetToast('Publicando… isso leva até 1 minuto',false);
+  var j=await _igPostApi({acao:'agora',id:id});
+  if(j.ok) showSheetToast('✅ Publicado! '+((j.resultado&&j.resultado.permalink)||''),false); else showSheetToast('Erro ao publicar: '+(j.erro||''),true);
+  _igMidiasAt=0; setTimeout(igRenderPublicar,500);
 }
 
 // ── IndexedDB helpers para carrosseis ──────────────────────────────────────────
