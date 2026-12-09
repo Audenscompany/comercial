@@ -32709,7 +32709,8 @@ function igRenderPublicar(){
     '<button onclick="igToggleAuto()" style="padding:6px 14px;border-radius:999px;border:none;font-weight:700;cursor:pointer;background:'+(_igAutoPost?'var(--green)':'var(--card)')+';color:'+(_igAutoPost?'#04130a':'var(--muted)')+';">'+(_igAutoPost?'● Ligada':'○ Pausada')+'</button></div>';
   H+='<div class="cb" style="margin-bottom:16px;"><div class="cb-hd"><div class="cb-title"><i class="ti ti-calendar-time" style="color:#a855f7;margin-right:6px;"></i>Vai ser publicado</div><div style="font-size:11px;color:var(--muted);">'+ag.length+'</div></div><div>'+
     (ag.length?ag.map(function(e){return linha(e,function(id){return '<div style="display:flex;gap:6px;">'+bt('<i class="ti ti-send"></i> Agora','igPublicar(\''+id+'\')','btn-primary')+bt('Cancelar','igMudarStatus(\''+id+'\',\'cancelar\')')+bt('<i class="ti ti-edit"></i>','igModalPost(\''+id+'\')')+'</div>';});}).join(''):'<div style="padding:20px;text-align:center;color:var(--muted);font-size:13px;">Nada agendado. Aprova um conteúdo com a Bia ou agenda um rascunho abaixo.</div>')+'</div></div>';
-  H+='<div class="cb" style="margin-bottom:16px;"><div class="cb-hd"><div class="cb-title">Rascunhos e erros (não publicam sozinhos)</div><div style="font-size:11px;color:var(--muted);">'+pend.length+'</div></div><div>'+
+  var _velhos=pend.filter(function(e){ var t=Date.parse(String(e[1].dataHora||'').slice(0,16)+':00-03:00'); return !t||t<Date.now(); }).length;
+  H+='<div class="cb" style="margin-bottom:16px;"><div class="cb-hd"><div class="cb-title">Rascunhos e erros (não publicam sozinhos)</div><div style="display:flex;gap:8px;align-items:center;">'+(_velhos?'<button class="btn btn-outline" style="font-size:11px;padding:4px 10px;color:var(--red);border-color:rgba(239,68,68,.4);" onclick="igLimparAntigos()"><i class="ti ti-trash"></i> Apagar os '+_velhos+' com data que já passou</button>':'')+'<div style="font-size:11px;color:var(--muted);">'+pend.length+'</div></div></div><div>'+
     (pend.length?pend.map(function(e){return linha(e,function(id){return '<div style="display:flex;gap:6px;">'+bt('<i class="ti ti-calendar-plus"></i> Agendar','igMudarStatus(\''+id+'\',\'agendar\')')+bt('<i class="ti ti-send"></i> Agora','igPublicar(\''+id+'\')','btn-primary')+bt('<i class="ti ti-edit"></i>','igModalPost(\''+id+'\')')+'</div>';});}).join(''):'<div style="padding:16px;text-align:center;color:var(--muted);font-size:13px;">Nenhum.</div>')+'</div></div>';
   H+='<div class="cb" style="margin-bottom:16px;"><div class="cb-hd"><div class="cb-title"><i class="ti ti-circle-check" style="color:var(--green);margin-right:6px;"></i>Publicados pelo sistema</div></div><div>'+
     (pub.length?pub.map(function(e){return linha(e,function(){return '';});}).join(''):'<div style="padding:16px;text-align:center;color:var(--muted);font-size:13px;">Ainda nenhum.</div>')+'</div></div>';
@@ -32725,6 +32726,14 @@ function igCarregarMidias(forcar){
         '<span style="position:absolute;left:6px;bottom:6px;font-size:10px;background:rgba(0,0,0,.65);color:#fff;padding:1px 6px;border-radius:4px;">'+d+(m.media_type==='CAROUSEL_ALBUM'?' · carrossel':m.media_type==='VIDEO'?' · vídeo':'')+'</span></a>'; }).join(''); };
   if(!forcar && _igMidias && Date.now()-_igMidiasAt<5*60000){ pintar(); return; }
   _igPostApi({acao:'midias'}).then(function(j){ if(j&&j.ok){ _igMidias=j.midias; _igMidiasAt=Date.now(); } pintar(); });
+}
+async function igLimparAntigos(){
+  var agora=Date.now(), alvo=Object.entries(_igCalendario||{}).filter(function(e){ var ev=e[1]; if(!ev||!/^(rascunho|pronto|erro)$/.test(ev.status||'rascunho'))return false; var t=Date.parse(String(ev.dataHora||'').slice(0,16)+':00-03:00'); return !t||t<agora; });
+  if(!alvo.length){ showSheetToast('Nada antigo pra apagar',false); return; }
+  if(!confirm('Apagar de vez '+alvo.length+' rascunho(s)/erro(s) com data que já passou?\n\nOs agendados, os publicados e os rascunhos com data futura ficam. Não dá pra desfazer.'))return;
+  var up={}; alvo.forEach(function(e){ up[e[0]]=null; });
+  try{ await fbDb.ref('instagram/calendario').update(up); alvo.forEach(function(e){ try{ delete _igCalendario[e[0]]; }catch(_){} }); showSheetToast('🗑️ '+alvo.length+' post(s) antigo(s) apagado(s)',false); }catch(err){ showSheetToast('Não consegui apagar: '+(err&&err.message||err),true); }
+  igRenderPublicar();
 }
 function igToggleAuto(){ _igAutoPost=!_igAutoPost; try{ fbDb.ref('config/bia/autoPost').set(_igAutoPost); }catch(e){} showSheetToast(_igAutoPost?'Postagem automática ligada':'Postagem automática pausada: nada sai sozinho até religar',false); igRenderPublicar(); }
 async function igMudarStatus(id,acao){ var j=await _igPostApi({acao:acao,id:id}); if(!j.ok) showSheetToast('Não deu: '+(j.erro||''),true); else showSheetToast(acao==='agendar'?'Agendado: sai sozinho no horário':'Agendamento cancelado (virou rascunho)',false); setTimeout(igRenderPublicar,400); }
