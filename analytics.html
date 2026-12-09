@@ -122,6 +122,7 @@
         <button data-m="nova" class="on">LP nova</button>
         <button data-m="v3">LP V3</button>
         <button data-m="black">LP Black</button>
+        <button data-m="natal">LP Natal</button>
         <button data-m="quiz">Quiz FV1</button>
         <button data-m="quizfv2">Quiz FV2</button>
         <button data-m="raiox">Raio-X</button>
@@ -188,7 +189,7 @@
         <input id="leadQ" placeholder="🔎 Nome ou telefone…" style="flex:1 1 220px;">
         <span style="display:inline-flex;align-items:center;gap:6px;"><span style="font-size:12px;color:var(--muted);">De</span><input type="date" id="lfDe" title="Chegaram a partir de"><span style="font-size:12px;color:var(--muted);">até</span><input type="date" id="lfAte" title="Chegaram até"></span>
         <select id="lfPag" title="Página de origem">
-          <option value="">Todas as páginas</option><option value="nova">LP nova</option><option value="v3">LP V3</option><option value="black">LP Black</option>
+          <option value="">Todas as páginas</option><option value="nova">LP nova</option><option value="v3">LP V3</option><option value="black">LP Black</option><option value="natal">LP Natal</option>
           <option value="quiz">Quiz (FV1/FV2)</option><option value="raiox">Raio-X</option><option value="bio">Links da bio</option><option value="antiga">LP antiga</option><option value="outros">Outros / manual</option>
         </select>
         <select id="lfFat" title="Faturamento">
@@ -409,7 +410,9 @@ var MANUAL = {'whatsapp':1,'extrato_pdf':1,'extrato_manual':1,'manual':1,'':1};
 function isNova(src){ return src==='lp-audens'; }
 function isV3(src){ return src==='lp-v3'; }
 function isBlack(src){ return src==='lp-black'; }
-function isAntiga(src){ return src!=='lp-audens' && src!=='lp-v3' && src!=='lp-black' && !MANUAL[src]; }
+function isNatal(src){ return src==='lp-natal'; }
+function isAntiga(src){ return src!=='lp-audens' && src!=='lp-v3' && src!=='lp-black' && src!=='lp-natal' && !MANUAL[src]; }
+function sessIsNatal(v){ return String(v.variante||'')==='lp-natal' || /\/natal\//i.test(String(v.page||'')); }
 function sessIsBlack(v){ return String(v.variante||'')==='lp-black' || /\/black\//i.test(String(v.page||'')); }
 
 function setH2(innerId,text){ var c=el(innerId); if(c){ var card=c.closest('.card'); if(card){ var h=card.querySelector('h2'); if(h) h.textContent=text; } } }
@@ -435,11 +438,11 @@ function _pagOf(l){
   if(hay.indexOf('raio-x')>=0||hay.indexOf('raiox')>=0) return 'raiox';
   if(String(l.utm_medium||'').toLowerCase()==='bio') return 'bio';
   if(hay.indexOf('quiz')>=0||hay.indexOf('fv1')>=0||hay.indexOf('fv2')>=0) return 'quiz';
-  if(isBlack(src)) return 'black'; if(isV3(src)) return 'v3'; if(isNova(src)) return 'nova';
+  if(isNatal(src)) return 'natal'; if(isBlack(src)) return 'black'; if(isV3(src)) return 'v3'; if(isNova(src)) return 'nova';
   if(src && isAntiga(src)) return 'antiga';
   return 'outros';
 }
-var _PAG_LBL={nova:'LP nova',v3:'LP V3',black:'LP Black',quiz:'Quiz',raiox:'Raio-X',bio:'Links da bio',antiga:'LP antiga',outros:'Outros'};
+var _PAG_LBL={nova:'LP nova',v3:'LP V3',black:'LP Black',natal:'LP Natal',quiz:'Quiz',raiox:'Raio-X',bio:'Links da bio',antiga:'LP antiga',outros:'Outros'};
 function _fatFloor(l){
   var f=String(l.faixa||'').trim(), m=f.match(/^(\d+)\s*-\s*(\d+)$/); if(m) return parseInt(m[1],10)*1000;
   if(/^\d+\+$/.test(f)) return parseInt(f,10)*1000;
@@ -499,6 +502,7 @@ function _renderCore(){
   var antiga = (MODE==='antiga');
   var v3 = (MODE==='v3');
   var black = (MODE==='black');
+  var natal = (MODE==='natal');
   var now = Date.now();
   var cut = _cutFrom(now);
 
@@ -506,7 +510,7 @@ function _renderCore(){
   var sess = [];
   if(!antiga){
     var S = cache.sessions||{};
-    for(var k in S){ var v=S[k]||{}; var t=v.firstSeen||v.lastSeen||0; if(t<cut) continue; if(black){ if(!sessIsBlack(v)) continue; } else if(v3){ var _vv=String(v.variante||''); var _pg=String(v.page||'').toLowerCase(); if(_vv!=='lp-v3' && _pg.indexOf('lpv3')<0) continue; } else if(sessIsBlack(v) || String(v.variante||'')==='bio') continue; sess.push(v); }
+    for(var k in S){ var v=S[k]||{}; var t=v.firstSeen||v.lastSeen||0; if(t<cut) continue; if(natal){ if(!sessIsNatal(v)) continue; } else if(black){ if(!sessIsBlack(v)) continue; } else if(v3){ var _vv=String(v.variante||''); var _pg=String(v.page||'').toLowerCase(); if(_vv!=='lp-v3' && _pg.indexOf('lpv3')<0) continue; } else if(sessIsBlack(v) || sessIsNatal(v) || String(v.variante||'')==='bio') continue; sess.push(v); }
   }
   var total = sess.length;
   var reachedForm = sess.filter(function(s){return s.reachedForm;}).length;
@@ -520,7 +524,7 @@ function _renderCore(){
   for(var lk in L){ var lv=L[lk]||{}; var src=lv._source||'';
     /* LP Black: inclui quem fez o Raio-X e confirmou a Black (conta na data da confirmação) */
     if(black && !isBlack(src) && lv.black_origem==='raio-x'){ var bt=lv.black_interesseAt||0; if(bt>=cut){ var cp={}; for(var ck in lv) cp[ck]=lv[ck]; cp._createdAt=bt; cp._viaRaiox=true; leads.push(cp); } continue; }
-    var ok = antiga?isAntiga(src):(black?isBlack(src):(v3?isV3(src):isNova(src))); if(!ok) continue; var lt=lv._createdAt||0; if(lt>=cut) leads.push(lv); }
+    var ok = antiga?isAntiga(src):(natal?isNatal(src):(black?isBlack(src):(v3?isV3(src):isNova(src)))); if(!ok) continue; var lt=lv._createdAt||0; if(lt>=cut) leads.push(lv); }
   var nViaRx = leads.filter(function(l){return l._viaRaiox;}).length;
   var nLeads = leads.length;
 
@@ -618,7 +622,7 @@ function _renderCore(){
   }
 
   renderAdsDist(cut);
-  var lpLabel = antiga ? 'LP antiga (Elementor)' : (black ? 'LP Black (lp-black · /black/)'+(nViaRx?' · '+nViaRx+(nViaRx>1?' leads vieram':' lead veio')+' do Raio-X':'') : (v3 ? 'LP V3 (lp-v3)' : 'LP nova (audens-lp)'));
+  var lpLabel = antiga ? 'LP antiga (Elementor)' : natal ? 'LP Natal (lp-natal · /natal/)' : (black ? 'LP Black (lp-black · /black/)'+(nViaRx?' · '+nViaRx+(nViaRx>1?' leads vieram':' lead veio')+' do Raio-X':'') : (v3 ? 'LP V3 (lp-v3)' : 'LP nova (audens-lp)'));
   var per = _perLabel();
   el('status').textContent = ((antiga? nLeads===0 : (total===0 && nLeads===0))
     ? (antiga ? 'Nenhum lead da LP antiga neste período.' : 'Ainda não há dados da LP nova neste período. Assim que o tráfego chegar (ou você navegar nela), os números aparecem aqui.')
@@ -698,7 +702,7 @@ function renderBio(){
   var per=_perLabel();
   el('status').textContent = C.vis===0 ? 'Ainda não há visitas na página de links neste período.' : ('Atualizado agora · Links da bio (/links/) · período: '+per);
 }
-function normLPName(l){ var s=String(l._source||l.origem||'').toLowerCase(); if(/raio-?x/.test(s)) return 'Raio-X'; if(/black/.test(s)) return 'LP Black'; if(/v3/.test(s)) return 'LP V3'; if(/quiz|fv/.test(s)) return 'Quiz'; return s||'—'; }
+function normLPName(l){ var s=String(l._source||l.origem||'').toLowerCase(); if(/raio-?x/.test(s)) return 'Raio-X'; if(/natal/.test(s)) return 'LP Natal'; if(/black/.test(s)) return 'LP Black'; if(/v3/.test(s)) return 'LP V3'; if(/quiz|fv/.test(s)) return 'Quiz'; return s||'—'; }
 function renderRaioX(){
   setH2('funnel','Funil do Raio-X');
   setH2('sources','Origem do tráfego');
