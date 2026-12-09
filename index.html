@@ -36680,78 +36680,104 @@ function _ssConvRel(ts){ if(!ts)return ''; var m=Math.floor((Date.now()-ts)/6000
 function _ssConvCor(s){ var p=[['#dbeafe','#1d4ed8'],['#fef3c7','#b45309'],['#fce7f3','#be185d'],['#dcfce7','#15803d'],['#ede9fe','#6d28d9'],['#ffedd5','#c2410c']]; var h=0; s=String(s||''); for(var i=0;i<s.length;i++)h=(h*31+s.charCodeAt(i))>>>0; return p[h%p.length]; }
 function _ssConvUser(l){ return String(l.igDono||l.igLoja||'').replace(/^https?:\/\/(www\.)?instagram\.com\//,'').replace(/[\/?#].*$/,'').replace(/^@+/,''); }
 function _ssConvBuscar(v){ v=String(v||'').toLowerCase(); document.querySelectorAll('.ssConvRow').forEach(function(r){ r.style.display=(!v||r.getAttribute('data-busca').indexOf(v)>=0)?'':'none'; }); }
-function _ssConversasHTML(daView,modoLucas){ // modoLucas=false: equipe (João) vê só a conversa e a caixa de resposta, sem nada da persona
-  var todas=daView.filter(function(l){return l.ig_conversa||(l.ig&&l.ig.igsid);}).map(function(l){var m=_ssConvMsgs(l);return {l:l,ult:m[m.length-1]||null,msgs:m};}).sort(function(a,b){return ((b.ult&&b.ult.at)||0)-((a.ult&&a.ult.at)||0);});
-  function naoLida(x){ return !!(x.ult&&x.ult.quem==='lead'); }
-  function comIA(x){ return modoLucas && !_ssConvPersona(x.l).pausada; }
-  function prioridade(x){ var ig=x.l.ig||{}; return !!ig.passadoLucas || (naoLida(x) && (Date.now()-((x.ult&&x.ult.at)||0))>2*3600000); }
-  var filtros=modoLucas?[['abertas','Abertas'],['naolidas','Não lidas'],['ia','Com a IA'],['minhas','Comigo'],['prioridade','Prioridade']]:[['abertas','Abertas'],['naolidas','Não lidas']];
-  if(!filtros.some(function(f){return f[0]===_ssConvFiltro;})) _ssConvFiltro='abertas';
-  var lista=todas.filter(function(x){ if(_ssConvFiltro==='naolidas')return naoLida(x); if(_ssConvFiltro==='ia')return comIA(x); if(_ssConvFiltro==='minhas')return modoLucas&&!comIA(x); if(_ssConvFiltro==='prioridade')return prioridade(x); return (x.l.status||'')!=='descartado'; });
-  var sel=_ssConvSel&&todas.find(function(x){return x.l._id===_ssConvSel;});
+// v9.49: caixa de entrada de TODO o direct do Instagram do Lucas (social_selling/ig_dm), com filtros por vendedor
+var _ssDmOuvindo=null; window.ssIgDm=window.ssIgDm||{};
+function _ssDmListen(modoLucas,eu){
+  var chave=modoLucas?'*':eu; if(_ssDmOuvindo===chave)return; var db=_ssDb(); if(!db)return;
+  try{ if(_ssDmOuvindo!==null) db.ref('social_selling/ig_dm').off(); }catch(e){}
+  _ssDmOuvindo=chave;
+  var ref=db.ref('social_selling/ig_dm'); if(!modoLucas) ref=ref.orderByChild('resp').equalTo(eu);
+  ref.on('value',function(snap){ window.ssIgDm=snap.val()||{}; if(_ssView==='conversas') _ssRerender(); });
+}
+function _ssThreads(modoLucas,eu){
+  var D=window.ssIgDm||{}, porUser={};
+  Object.keys(ssLeads||{}).forEach(function(k){ var l=ssLeads[k]||{}; [l.igDono,l.igLoja].forEach(function(h){ var u=_ssConvUser({igDono:h}).toLowerCase(); if(u&&!porUser[u]) porUser[u]=k; }); });
+  return Object.keys(D).map(function(k){ var t=D[k]||{}; var lid=(t.leadId&&ssLeads[t.leadId])?t.leadId:porUser[String(t.username||'').toLowerCase()];
+    var lead=lid?Object.assign({_id:lid},ssLeads[lid]):null; var m=t.msgs||{};
+    var msgs=Object.keys(m).map(function(q){return m[q];}).filter(function(x){return x&&!/^\[INSTRUCAO/.test(String(x.texto||''));}).sort(function(a,b){return (a.at||0)-(b.at||0);});
+    return {key:k,t:t,lead:lead,resp:lead?(lead.responsavel||''):'',msgs:msgs,ult:msgs[msgs.length-1]||null,at:t.ultimoAt||0}; })
+   .filter(function(x){ return modoLucas || x.resp===eu; })
+   .sort(function(a,b){return b.at-a.at;});
+}
+function _ssConvJanelaT(x){ var ult=Math.max(x.t.ultimoLeadAt||0,((x.lead&&x.lead.ig)||{}).ultimoLeadAt||0); if(!ult) return {ok:false,txt:'Essa pessoa ainda não mandou mensagem desde que o sistema foi ligado',cor:'#94a3b8'}; return _ssConvJanela({ig:{igsid:x.t.igsid||'1',ultimoLeadAt:ult}}); }
+function _ssConvAbrir(k){ _ssConvSel=k; var x=(window.ssIgDm||{})[k]; if(x&&x.naoLida){ try{ _ssDb().ref('social_selling/ig_dm/'+k).update({naoLida:false}); }catch(e){} } _ssRerender(); }
+function _ssConversasHTML(daView,modoLucas){ // modoLucas=false: equipe (João) vê só as conversas dos leads dele, sem nada da IA
+  var eu=_ssMeuNome(); _ssDmListen(modoLucas,eu);
+  var todas=_ssThreads(modoLucas,eu);
+  function iaAtiva(x){ return modoLucas && x.lead && x.resp==='Lucas' && !_ssConvPersona(x.lead).pausada; }
+  function naoLida(x){ return !!x.t.naoLida; }
+  function prioridade(x){ return (x.lead&&x.resp==='Lucas'&&(x.lead.ig||{}).passadoLucas) || (naoLida(x) && Date.now()-(x.t.ultimoLeadAt||0)>2*3600000); }
+  var filtros=[['todas','Todas'],['naolidas','Não lidas']];
+  if(modoLucas){ SS_VENDEDORES.forEach(function(v){ filtros.push(['v:'+v,v]); }); filtros.push(['sem','Sem cadastro'],['ia','Com a IA'],['prioridade','Prioridade']); }
+  if(!filtros.some(function(f){return f[0]===_ssConvFiltro;})) _ssConvFiltro='todas';
+  function passa(x,f){ if(f==='naolidas')return naoLida(x); if(f==='sem')return !x.lead; if(f==='ia')return iaAtiva(x); if(f==='prioridade')return prioridade(x); if(f.indexOf('v:')===0)return x.resp===f.slice(2); return true; }
+  var lista=todas.filter(function(x){return passa(x,_ssConvFiltro);});
+  var sel=_ssConvSel&&todas.find(function(x){return x.key===_ssConvSel;});
   var H='<div style="display:flex;height:calc(100vh - 230px);min-height:520px;background:var(--card);border:1px solid var(--border);border-radius:18px;overflow:hidden;">';
-  // ---- coluna da lista
-  H+='<div style="width:360px;max-width:42%;flex-shrink:0;border-right:1px solid var(--border);display:flex;flex-direction:column;">';
+  H+='<div style="width:370px;max-width:42%;flex-shrink:0;border-right:1px solid var(--border);display:flex;flex-direction:column;">';
   H+='<div style="padding:16px 16px 10px;">'+
      '<input id="ssConvBusca" oninput="_ssConvBuscar(this.value)" placeholder="Buscar @usuário ou mensagem..." style="width:100%;box-sizing:border-box;background:var(--card2);border:1px solid var(--border);border-radius:12px;color:var(--white);padding:11px 14px;font-size:14px;outline:none;">'+
-     '<div style="display:flex;gap:6px;overflow-x:auto;margin-top:12px;padding-bottom:4px;">'+
-     filtros.map(function(f){ var at=_ssConvFiltro===f[0]; var n=f[0]==='naolidas'?todas.filter(naoLida).length:(f[0]==='prioridade'?todas.filter(prioridade).length:0);
-       return '<button onclick="_ssConvFiltro=\''+f[0]+'\';_ssRerender();" style="white-space:nowrap;padding:6px 14px;border-radius:999px;font-size:13px;font-weight:600;cursor:pointer;border:none;background:'+(at?'var(--purple)':'var(--card2)')+';color:'+(at?'#fff':'#cbd5e1')+';">'+f[1]+(n?' <span style="opacity:.8;">'+n+'</span>':'')+'</button>'; }).join('')+
+     '<div style="display:flex;gap:6px;overflow-x:auto;margin-top:12px;padding-bottom:6px;">'+
+     filtros.map(function(f){ var at=_ssConvFiltro===f[0]; var n=f[0]==='todas'?0:todas.filter(function(x){return passa(x,f[0]);}).length;
+       return '<button onclick="_ssConvFiltro=\''+f[0]+'\';_ssRerender();" style="white-space:nowrap;padding:6px 14px;border-radius:999px;font-size:13px;font-weight:600;cursor:pointer;border:none;background:'+(at?'var(--purple)':'var(--card2)')+';color:'+(at?'#fff':'#cbd5e1')+';">'+esc(f[1])+(n?' <span style="opacity:.75;">'+n+'</span>':'')+'</button>'; }).join('')+
      '</div></div>';
   H+='<div style="flex:1;overflow-y:auto;border-top:1px solid var(--border);">';
-  if(!lista.length) H+='<div style="padding:30px 20px;text-align:center;color:var(--muted);font-size:13px;">'+(todas.length?'Nenhuma conversa nesse filtro.':'Nenhuma conversa ainda. Assim que um @ da sua carteira responder no direct, aparece aqui.')+'</div>';
-  lista.forEach(function(x){ var l=x.l, u=_ssConvUser(l), at=(l._id===_ssConvSel), cor=_ssConvCor(u), per=_ssConvPersona(l);
-    var tag=modoLucas?(per.pausada?'<span style="font-size:11px;font-weight:600;padding:2px 7px;border-radius:6px;white-space:nowrap;flex-shrink:0;background:rgba(245,158,11,.15);color:#f59e0b;">Com você</span>':'<span style="font-size:11px;font-weight:600;padding:2px 7px;border-radius:6px;white-space:nowrap;flex-shrink:0;background:rgba(192,132,252,.18);color:#c084fc;">Com a IA</span>'):'';
-    var prev=x.ult?String(x.ult.texto||''):''; var sub=[l.loja||l.dono||'',prev].filter(Boolean).join(' · ');
-    H+='<div class="ssConvRow" data-busca="'+esc((u+' '+(l.dono||'')+' '+(l.loja||'')+' '+x.msgs.map(function(m){return m.texto||'';}).join(' ')).toLowerCase())+'" onclick="_ssConvSel=\''+l._id+'\';_ssRerender();" style="display:flex;gap:12px;align-items:center;padding:14px 16px;cursor:pointer;border-bottom:1px solid var(--border);background:'+(at?'rgba(192,132,252,.12)':'transparent')+';">'+
+  if(!lista.length) H+='<div style="padding:30px 20px;text-align:center;color:var(--muted);font-size:13px;">'+(todas.length?'Nenhuma conversa nesse filtro.':'Nenhuma conversa ainda. As mensagens do direct aparecem aqui a partir do momento em que o sistema foi ligado.')+'</div>';
+  lista.forEach(function(x){ var u=x.t.username||'', at=(x.key===_ssConvSel), cor=_ssConvCor(u||x.key);
+    var tags='';
+    if(modoLucas){ tags+=x.lead?'<span style="font-size:11px;font-weight:600;padding:2px 7px;border-radius:6px;white-space:nowrap;flex-shrink:0;background:'+(x.resp==='Lucas'?'rgba(192,132,252,.18)':'rgba(56,189,248,.16)')+';color:'+(x.resp==='Lucas'?'#c084fc':'#38bdf8')+';">'+esc(x.resp||'Sem dono')+'</span>':'<span style="font-size:11px;font-weight:600;padding:2px 7px;border-radius:6px;white-space:nowrap;flex-shrink:0;background:rgba(148,163,184,.15);color:#94a3b8;">Sem cadastro</span>';
+      if(iaAtiva(x)) tags+='<span style="font-size:11px;font-weight:600;padding:2px 7px;border-radius:6px;white-space:nowrap;flex-shrink:0;background:rgba(34,197,94,.15);color:#22c55e;">IA</span>'; }
+    var prev=x.ult?String(x.ult.texto||''):''; var sub=[x.lead?(x.lead.loja||x.lead.dono||''):(x.t.nome||''),prev].filter(Boolean).join(' · ');
+    H+='<div class="ssConvRow" data-busca="'+esc((u+' '+(x.t.nome||'')+' '+(x.lead?(x.lead.dono||'')+' '+(x.lead.loja||''):'')+' '+x.msgs.map(function(m){return m.texto||'';}).join(' ')).toLowerCase())+'" onclick="_ssConvAbrir(\''+x.key+'\')" style="display:flex;gap:12px;align-items:center;padding:14px 16px;cursor:pointer;border-bottom:1px solid var(--border);background:'+(at?'rgba(192,132,252,.12)':'transparent')+';">'+
       '<div style="position:relative;flex-shrink:0;"><div style="width:42px;height:42px;border-radius:50%;background:'+cor[0]+';color:'+cor[1]+';display:flex;align-items:center;justify-content:center;font-weight:700;font-size:16px;">'+esc((u[0]||'?').toUpperCase())+'</div>'+
-      (modoLucas?'<span style="position:absolute;right:-1px;bottom:-1px;width:11px;height:11px;border-radius:50%;border:2px solid var(--card);background:'+(per.pausada?'#f59e0b':'#22c55e')+';"></span>':'')+'</div>'+
-      '<div style="flex:1;min-width:0;"><div style="display:flex;justify-content:space-between;gap:8px;align-items:center;"><div style="font-weight:700;font-size:15px;color:var(--white);overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">@'+esc(u||'sem @')+(naoLida(x)?' <span style="display:inline-block;width:8px;height:8px;border-radius:50%;background:#ef4444;vertical-align:middle;margin-left:4px;"></span>':'')+'</div><div style="font-size:12px;color:var(--muted);white-space:nowrap;">'+_ssConvRel(x.ult&&x.ult.at)+'</div></div>'+
-      '<div style="display:flex;gap:6px;align-items:center;margin-top:3px;min-width:0;">'+tag+'<span style="font-size:12.5px;color:var(--muted);overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">'+esc(sub.slice(0,90))+'</span></div></div></div>';
+      (modoLucas&&x.lead&&x.resp==='Lucas'?'<span style="position:absolute;right:-1px;bottom:-1px;width:11px;height:11px;border-radius:50%;border:2px solid var(--card);background:'+(iaAtiva(x)?'#22c55e':'#f59e0b')+';"></span>':'')+'</div>'+
+      '<div style="flex:1;min-width:0;"><div style="display:flex;justify-content:space-between;gap:8px;align-items:center;"><div style="font-weight:'+(naoLida(x)?'800':'700')+';font-size:15px;color:var(--white);overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">@'+esc(u||'sem @')+(naoLida(x)?' <span style="display:inline-block;width:8px;height:8px;border-radius:50%;background:#ef4444;vertical-align:middle;margin-left:4px;"></span>':'')+'</div><div style="font-size:12px;color:var(--muted);white-space:nowrap;">'+_ssConvRel(x.at)+'</div></div>'+
+      '<div style="display:flex;gap:6px;align-items:center;margin-top:3px;min-width:0;">'+tags+'<span style="font-size:12.5px;color:var(--muted);overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">'+esc(sub.slice(0,90))+'</span></div></div></div>';
   });
   H+='</div></div>';
-  // ---- coluna da conversa
   H+='<div style="flex:1;display:flex;flex-direction:column;min-width:0;">';
   if(!sel){
-    H+='<div style="flex:1;display:flex;flex-direction:column;align-items:center;justify-content:center;color:var(--muted);text-align:center;padding:20px;"><i class="ti ti-message-circle" style="font-size:44px;opacity:.6;"></i><div style="font-size:17px;color:var(--silver);margin-top:10px;">Escolha uma conversa</div><div style="font-size:13px;margin-top:4px;">'+(modoLucas?'A persona responde sozinha; aqui você acompanha e assume quando quiser.':'Aqui você responde seus leads sem abrir o Instagram.')+'</div></div></div></div>';
+    H+='<div style="flex:1;display:flex;flex-direction:column;align-items:center;justify-content:center;color:var(--muted);text-align:center;padding:20px;"><i class="ti ti-message-circle" style="font-size:44px;opacity:.6;"></i><div style="font-size:17px;color:var(--silver);margin-top:10px;">Escolha uma conversa</div><div style="font-size:13px;margin-top:4px;">'+(modoLucas?'A IA responde sozinha os seus cadastrados; aqui você acompanha e responde quem quiser.':'Aqui você responde seus leads sem abrir o Instagram.')+'</div></div></div></div>';
     return H;
   }
-  var l=sel.l, msgs=sel.msgs, jan=_ssConvJanela(l), per=_ssConvPersona(l), u=_ssConvUser(l), cor=_ssConvCor(u);
+  var x=sel, u=x.t.username||'', cor=_ssConvCor(u||x.key), jan=_ssConvJanelaT(x), comIA=modoLucas&&x.lead&&x.resp==='Lucas', per=comIA?_ssConvPersona(x.lead):null;
   H+='<div style="padding:14px 18px;border-bottom:1px solid var(--border);display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;">'+
      '<div style="display:flex;gap:12px;align-items:center;min-width:0;"><div style="width:40px;height:40px;border-radius:50%;background:'+cor[0]+';color:'+cor[1]+';display:flex;align-items:center;justify-content:center;font-weight:700;">'+esc((u[0]||'?').toUpperCase())+'</div>'+
      '<div style="min-width:0;"><a href="https://instagram.com/'+esc(u)+'" target="_blank" style="font-size:15px;font-weight:700;color:var(--white);text-decoration:none;">@'+esc(u)+'</a>'+
-     '<div style="font-size:12px;color:var(--muted);">'+esc([l.dono,l.loja].filter(Boolean).join(' · '))+(modoLucas?' · <span style="color:'+per.cor+';">● '+per.txt+'</span>':'')+'</div></div></div>'+
+     '<div style="font-size:12px;color:var(--muted);">'+esc(x.lead?[x.lead.dono,x.lead.loja].filter(Boolean).join(' · '):(x.t.nome||''))+(modoLucas?' · '+(x.lead?'carteira do '+esc(x.resp):'sem cadastro'):'')+(per?' · <span style="color:'+per.cor+';">● '+per.txt+'</span>':'')+'</div></div></div>'+
      '<div style="display:flex;gap:6px;">'+
-       (!modoLucas?'':per.pausada?'<button onclick="ssConvPersona(\''+l._id+'\',\'devolver\')" class="btn btn-outline" style="font-size:12px;padding:6px 12px;">Devolver pra IA</button>'
-                   :'<button onclick="ssConvPersona(\''+l._id+'\',\'pausar\')" style="font-size:12px;padding:7px 14px;border-radius:9px;border:none;background:var(--purple);color:#fff;font-weight:700;cursor:pointer;">Assumir</button>')+
-       '<button onclick="abrirSSDetalhe(\''+l._id+'\')" class="btn btn-outline" style="font-size:12px;padding:6px 12px;">Ficha</button></div></div>';
-  H+='<div id="ssConvMsgs" style="flex:1;overflow-y:auto;padding:18px;display:flex;flex-direction:column;gap:8px;background:var(--bg,transparent);">';
-  if(!msgs.length) H+='<div style="color:var(--muted);font-size:13px;text-align:center;margin-top:30px;">Sem mensagens registradas ainda.</div>';
+       (!per?'':per.pausada?'<button onclick="ssConvPersona(\''+x.lead._id+'\',\'devolver\')" class="btn btn-outline" style="font-size:12px;padding:6px 12px;">Devolver pra IA</button>'
+                   :'<button onclick="ssConvPersona(\''+x.lead._id+'\',\'pausar\')" style="font-size:12px;padding:7px 14px;border-radius:9px;border:none;background:var(--purple);color:#fff;font-weight:700;cursor:pointer;">Assumir</button>')+
+       (x.lead?'<button onclick="abrirSSDetalhe(\''+x.lead._id+'\')" class="btn btn-outline" style="font-size:12px;padding:6px 12px;">Ficha</button>':(modoLucas?'<button onclick="abrirNovoSS()" class="btn btn-outline" style="font-size:12px;padding:6px 12px;" title="Cadastrar @'+esc(u)+' na carteira">+ Cadastrar</button>':''))+'</div></div>';
+  H+='<div id="ssConvMsgs" style="flex:1;overflow-y:auto;padding:18px;display:flex;flex-direction:column;gap:8px;">';
+  if(!x.msgs.length) H+='<div style="color:var(--muted);font-size:13px;text-align:center;margin-top:30px;">Sem mensagens registradas ainda.</div>';
   var diaAnt='';
-  msgs.forEach(function(m){ var lead=(m.quem==='lead'), luc=(m.quem==='lucas');
+  x.msgs.forEach(function(m){ var lead=(m.quem==='lead'), luc=(m.quem==='lucas');
     var dia=m.at?new Date(m.at).toLocaleDateString('pt-BR',{day:'2-digit',month:'long',timeZone:'America/Sao_Paulo'}):''; if(dia&&dia!==diaAnt){ H+='<div style="text-align:center;font-size:11px;color:var(--muted);margin:6px 0;">'+dia+'</div>'; diaAnt=dia; }
-    H+='<div style="display:flex;justify-content:'+(lead?'flex-start':'flex-end')+';"><div style="max-width:72%;padding:9px 13px;border-radius:'+(lead?'16px 16px 16px 4px':'16px 16px 4px 16px')+';font-size:13.5px;line-height:1.45;white-space:pre-wrap;word-break:break-word;background:'+(lead?'var(--card2)':(luc||!modoLucas?'var(--purple)':'rgba(192,132,252,.22)'))+';color:'+(lead?'var(--white)':'#fff')+';">'+
-       (lead||!modoLucas?'':'<div style="font-size:10px;font-weight:700;opacity:.75;margin-bottom:2px;">'+(luc?'VOCÊ':(m.quem==='equipe'?esc((m.por||'EQUIPE').toUpperCase()):'IA'))+'</div>')+esc(m.texto||'')+
+    var rot=lead||!modoLucas?'':(luc?'VOCÊ':(m.quem==='equipe'?String(m.por||'EQUIPE').toUpperCase():'IA'));
+    H+='<div style="display:flex;justify-content:'+(lead?'flex-start':'flex-end')+';"><div style="max-width:72%;padding:9px 13px;border-radius:'+(lead?'16px 16px 16px 4px':'16px 16px 4px 16px')+';font-size:13.5px;line-height:1.45;white-space:pre-wrap;word-break:break-word;background:'+(lead?'var(--card2)':(m.quem==='persona'&&modoLucas?'rgba(192,132,252,.22)':'var(--purple)'))+';color:'+(lead?'var(--white)':'#fff')+';">'+
+       (rot?'<div style="font-size:10px;font-weight:700;opacity:.75;margin-bottom:2px;">'+esc(rot)+'</div>':'')+esc(m.texto||'')+
        '<div style="font-size:10px;opacity:.6;text-align:right;margin-top:3px;">'+(m.at?new Date(m.at).toLocaleTimeString('pt-BR',{hour:'2-digit',minute:'2-digit',timeZone:'America/Sao_Paulo'}):'')+'</div></div></div>';
   });
   H+='</div>';
   H+='<div style="padding:12px 16px;border-top:1px solid var(--border);">'+
      '<div style="font-size:11px;color:'+jan.cor+';margin-bottom:6px;">'+jan.txt+'</div>'+
      '<div style="display:flex;gap:8px;align-items:flex-end;">'+
-     '<textarea id="ssConvTxt" '+(jan.ok?'':'disabled ')+'oninput="_ssConvDraft[\''+l._id+'\']=this.value" onkeydown="if(event.key===\'Enter\'&&!event.shiftKey){event.preventDefault();ssConvEnviar(\''+l._id+'\');}" placeholder="'+(jan.ok?'Escreva uma mensagem (Enter envia, Shift+Enter quebra linha)':'Responda pelo app do Instagram')+'" style="flex:1;min-height:44px;max-height:140px;resize:none;background:var(--card2);border:1px solid var(--border);border-radius:12px;color:var(--white);padding:11px 13px;font-size:13.5px;font-family:inherit;outline:none;">'+esc(_ssConvDraft[l._id]||'')+'</textarea>'+
-     '<button id="ssConvBtn" '+(jan.ok?'':'disabled ')+'onclick="ssConvEnviar(\''+l._id+'\')" style="background:var(--purple);color:#fff;border:none;width:46px;height:46px;border-radius:12px;font-size:18px;cursor:pointer;opacity:'+(jan.ok?'1':'.4')+';"><i class="ti ti-send"></i></button></div>'+
-     (modoLucas?'<div style="font-size:11px;color:var(--muted);margin-top:6px;">Quando você responde por aqui, a IA fica 6h sem responder esse lead.</div>':'')+'</div>';
+     '<textarea id="ssConvTxt" '+(jan.ok?'':'disabled ')+'oninput="_ssConvDraft[\''+x.key+'\']=this.value" onkeydown="if(event.key===\'Enter\'&&!event.shiftKey){event.preventDefault();ssConvEnviar(\''+x.key+'\');}" placeholder="'+(jan.ok?'Escreva uma mensagem (Enter envia, Shift+Enter quebra linha)':'Responda pelo app do Instagram')+'" style="flex:1;min-height:44px;max-height:140px;resize:none;background:var(--card2);border:1px solid var(--border);border-radius:12px;color:var(--white);padding:11px 13px;font-size:13.5px;font-family:inherit;outline:none;">'+esc(_ssConvDraft[x.key]||'')+'</textarea>'+
+     '<button id="ssConvBtn" '+(jan.ok?'':'disabled ')+'onclick="ssConvEnviar(\''+x.key+'\')" style="background:var(--purple);color:#fff;border:none;width:46px;height:46px;border-radius:12px;font-size:18px;cursor:pointer;opacity:'+(jan.ok?'1':'.4')+';"><i class="ti ti-send"></i></button></div>'+
+     (comIA?'<div style="font-size:11px;color:var(--muted);margin-top:6px;">Quando você responde por aqui, a IA fica 6h sem responder esse lead.</div>':'')+'</div>';
   H+='</div></div>';
   return H;
 }
-async function ssConvEnviar(id){
+async function ssConvEnviar(k){
   if(_ssConvEnviando)return; var ta=document.getElementById('ssConvTxt'); var txt=((ta&&ta.value)||'').trim(); if(!txt)return;
-  _ssConvEnviando=true; var bt=document.getElementById('ssConvBtn'); if(bt){bt.disabled=true;bt.innerHTML='Enviando…';}
+  var t=(window.ssIgDm||{})[k]||{}; var x=_ssThreads(true,'').find(function(z){return z.key===k;});
+  _ssConvEnviando=true; var bt=document.getElementById('ssConvBtn'); if(bt){bt.disabled=true;bt.innerHTML='…';}
   try{
-    var r=await fetch(RECEBERLEAD_URL+'/ig-enviar?secret='+WEBHOOK_SECRET,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({secret:WEBHOOK_SECRET,leadId:id,texto:txt,por:_ssMeuNome()})});
+    var r=await fetch(RECEBERLEAD_URL+'/ig-enviar?secret='+WEBHOOK_SECRET,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({secret:WEBHOOK_SECRET,leadId:(x&&x.lead)?x.lead._id:'',igsid:t.igsid||k,texto:txt,por:_ssMeuNome()})});
     var j=await r.json().catch(function(){return {};});
     if(!r.ok||!j.ok){ alert('Não enviou: '+(j.erro||('erro '+r.status))); }
-    else { _ssConvDraft[id]=''; if(ta)ta.value=''; }
+    else { _ssConvDraft[k]=''; if(ta)ta.value=''; }
   }catch(e){ alert('Não enviou (sem conexão com o servidor).'); }
   _ssConvEnviando=false; _ssRerender();
 }
