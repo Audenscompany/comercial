@@ -36741,7 +36741,13 @@ function renderSocialSelling(){
   H+='</div></div>';
   return H;
 }
-function _ssRerender(){ var a=document.getElementById('content'); if(a&&a.getAttribute('data-page')==='social-selling'){ a.innerHTML=renderSocialSelling(); setTimeout(_ssAfterRender,30); } }
+function _ssRerender(){ var a=document.getElementById('content'); if(a&&a.getAttribute('data-page')==='social-selling'){
+  // guarda onde a pessoa estava (rolagem da página, da lista de conversas e das mensagens) pra não voltar pro topo a cada atualização
+  var li=document.getElementById('ssConvLista'), mg=document.getElementById('ssConvMsgs');
+  var pos={pg:a.scrollTop, li:li?li.scrollTop:0, mgFim:!mg||(mg.scrollHeight-mg.scrollTop-mg.clientHeight<80), mg:mg?mg.scrollTop:0, sel:_ssConvSel};
+  window._ssConvPos=pos; window._ssConvSelAnt=window._ssConvSelAtual; window._ssConvSelAtual=_ssConvSel;
+  a.innerHTML=renderSocialSelling(); a.scrollTop=pos.pg; var li2=document.getElementById('ssConvLista'); if(li2) li2.scrollTop=pos.li;
+  setTimeout(_ssAfterRender,30); } }
 // ===== CONVERSAS DO INSTAGRAM (v9.46) — Lucas vê e responde o direct dos leads dele por aqui =====
 var _ssConvSel=null, _ssConvDraft={}, _ssConvEnviando=false;
 function _ssConvMsgs(l){ var c=l.ig_conversa||{}; return Object.keys(c).map(function(k){return c[k];}).filter(function(m){return m&&!/^\[INSTRUCAO/.test(String(m.texto||''));}).sort(function(a,b){return (a.at||0)-(b.at||0);}); }
@@ -36808,7 +36814,7 @@ function _ssConversasHTML(daView,modoLucas){ // modoLucas=false: equipe (João) 
      filtros.map(function(f){ var at=_ssConvFiltro===f[0]; var n=f[0]==='todas'?0:todas.filter(function(x){return passa(x,f[0]);}).length;
        return '<button onclick="_ssConvFiltro=\''+f[0]+'\';_ssRerender();" style="white-space:nowrap;padding:6px 14px;border-radius:999px;font-size:13px;font-weight:600;cursor:pointer;border:none;background:'+(at?'var(--purple)':'var(--card2)')+';color:'+(at?'#fff':'#cbd5e1')+';">'+esc(f[1])+(n?' <span style="opacity:.75;">'+n+'</span>':'')+'</button>'; }).join('')+
      '</div></div>';
-  H+='<div style="flex:1;overflow-y:auto;border-top:1px solid var(--border);">';
+  H+='<div id="ssConvLista" style="flex:1;overflow-y:auto;border-top:1px solid var(--border);">';
   if(!lista.length) H+='<div style="padding:30px 20px;text-align:center;color:var(--muted);font-size:13px;">'+(todas.length?'Nenhuma conversa nesse filtro.':'Nenhuma conversa ainda. As mensagens do direct aparecem aqui a partir do momento em que o sistema foi ligado.')+'</div>';
   lista.forEach(function(x){ var u=x.t.username||(x.lead?_ssConvUser(x.lead):''), at=(x.key===_ssConvSel), cor=_ssConvCor(u||x.key);
     var tags='';
@@ -36885,7 +36891,7 @@ async function ssConvEnviar(k){
 async function ssConvPersona(id,acao){
   try{ var r=await fetch(RECEBERLEAD_URL+'/ig-enviar?secret='+WEBHOOK_SECRET,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({secret:WEBHOOK_SECRET,leadId:id,acao:acao,por:_ssMeuNome()})}); var j=await r.json().catch(function(){return {};}); if(!r.ok||!j.ok) alert('Não deu: '+(j.erro||r.status)); }catch(e){ alert('Sem conexão com o servidor.'); }
 }
-function _ssConvAfter(){ var bu=document.getElementById('ssConvBusca'); if(bu&&window._ssConvBuscaTxt){ bu.value=window._ssConvBuscaTxt; _ssConvBuscar(bu.value); if(window._ssConvBuscaFoco)bu.focus(); } var b=document.getElementById('ssConvMsgs'); if(b)b.scrollTop=b.scrollHeight; var ta=document.getElementById('ssConvTxt'); if(ta&&window._ssConvFoco){ ta.focus(); ta.selectionStart=ta.selectionEnd=ta.value.length; } }
+function _ssConvAfter(){ var bu=document.getElementById('ssConvBusca'); if(bu&&window._ssConvBuscaTxt){ bu.value=window._ssConvBuscaTxt; _ssConvBuscar(bu.value); if(window._ssConvBuscaFoco)bu.focus(); } var b=document.getElementById('ssConvMsgs'), P=window._ssConvPos||{}; if(b){ b.scrollTop=(P.mgFim||window._ssConvSelAnt!==window._ssConvSelAtual)?b.scrollHeight:P.mg; } var li3=document.getElementById('ssConvLista'); if(li3&&P.li!=null) li3.scrollTop=P.li; var ct=document.getElementById('content'); if(ct&&P.pg!=null) ct.scrollTop=P.pg; var ta=document.getElementById('ssConvTxt'); if(ta&&window._ssConvFoco){ ta.focus(); ta.selectionStart=ta.selectionEnd=ta.value.length; } }
 document.addEventListener('focusin',function(e){ window._ssConvFoco=!!(e.target&&e.target.id==='ssConvTxt'); window._ssConvBuscaFoco=!!(e.target&&e.target.id==='ssConvBusca'); });
 document.addEventListener('input',function(e){ if(e.target&&e.target.id==='ssConvBusca') window._ssConvBuscaTxt=e.target.value; });
 // ===== TAREFAS DO DIA =====
