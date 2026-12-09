@@ -36621,7 +36621,7 @@ function renderSocialSelling(){
   if(_kick) H+='<div style="display:flex;gap:12px;flex-wrap:wrap;margin-bottom:16px;">'+_kick+'</div>';
   // abas
   function tab(id,lbl){var at=(_ssView===id);return '<button onclick="_ssView=\''+id+'\';_ssRerender();" style="padding:8px 16px;border-radius:9px;font-size:13px;font-weight:700;cursor:pointer;border:1px solid '+(at?'var(--purple)':'var(--border)')+';background:'+(at?'var(--purple)':'var(--card)')+';color:'+(at?'#fff':'var(--silver)')+';">'+lbl+'</button>';}
-  H+='<div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:16px;">'+tab('carteira','Carteira')+tab('tarefas','Tarefas do dia')+tab('metricas','Métricas')+'</div>';
+  H+='<div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:16px;">'+tab('carteira','Carteira')+tab('tarefas','Tarefas do dia')+tab('metricas','Métricas')+tab('conversas','💬 Conversas')+'</div>';
   // Gestor escolhe de quem é a carteira (vale pra Carteira, Tarefas do dia e Métricas) — ex.: cobrir o João e agendar por ele
   if(gestor){
     var _rbtn=function(val,lbl){var at=(_ssFiltroResp===val)||(val==='meus'&&_ssFiltroResp===eu);return '<button onclick="_ssFiltroResp=\''+val+'\';_ssRerender();" style="padding:6px 14px;border-radius:999px;font-size:12px;font-weight:700;cursor:pointer;border:1px solid '+(at?'#c084fc':'var(--border)')+';background:'+(at?'rgba(192,132,252,.18)':'transparent')+';color:'+(at?'#e9d5ff':'var(--muted)')+';">'+lbl+'</button>';};
@@ -36630,6 +36630,7 @@ function renderSocialSelling(){
   }
   if(_ssView==='tarefas'){ H+=_ssTarefasHTML(daView,gestor,eu); H+='</div></div>'; return H; }
   if(_ssView==='metricas'){ H+=_ssMetricasHTML(todos,gestor,eu); H+='</div></div>'; return H; }
+  if(_ssView==='conversas'){ var _souL=(eu==='Lucas'); H+=_ssConversasHTML(todos.filter(function(l){return (l.responsavel||'')===(_souL?'Lucas':eu);}),_souL); H+='</div></div>'; return H; }
   // ===== Carteira =====
   // filtros
   function opt(v,lbl,cur){return '<option value="'+v+'"'+(cur===v?' selected':'')+'>'+lbl+'</option>';}
@@ -36668,6 +36669,69 @@ function renderSocialSelling(){
   return H;
 }
 function _ssRerender(){ var a=document.getElementById('content'); if(a&&a.getAttribute('data-page')==='social-selling'){ a.innerHTML=renderSocialSelling(); setTimeout(_ssAfterRender,30); } }
+// ===== CONVERSAS DO INSTAGRAM (v9.46) — Lucas vê e responde o direct dos leads dele por aqui =====
+var _ssConvSel=null, _ssConvDraft={}, _ssConvEnviando=false;
+function _ssConvMsgs(l){ var c=l.ig_conversa||{}; return Object.keys(c).map(function(k){return c[k];}).filter(function(m){return m&&!/^\[INSTRUCAO/.test(String(m.texto||''));}).sort(function(a,b){return (a.at||0)-(b.at||0);}); }
+function _ssConvHora(ts){ if(!ts)return ''; var d=new Date(ts), h=new Date(); var hm=d.toLocaleTimeString('pt-BR',{hour:'2-digit',minute:'2-digit',timeZone:'America/Sao_Paulo'}); return d.toDateString()===h.toDateString()?hm:(d.toLocaleDateString('pt-BR',{day:'2-digit',month:'2-digit',timeZone:'America/Sao_Paulo'})+' '+hm); }
+function _ssConvJanela(l){ var ig=l.ig||{}; if(!ig.igsid) return {ok:false,txt:'Esse lead ainda não mandou mensagem no direct',cor:'#94a3b8'}; var h=(Date.now()-(ig.ultimoLeadAt||0))/3600000; if(h<=23.5) return {ok:true,txt:'Janela aberta · '+Math.max(0,Math.floor(23.5-h))+'h restantes',cor:'#22c55e'}; if(h<=168) return {ok:true,txt:'Prazo pra responder por aqui · '+Math.max(0,Math.floor((168-h)/24))+'d restantes',cor:'#f59e0b'}; return {ok:false,txt:'Passou de 7 dias: responda pelo Instagram',cor:'#ef4444'}; }
+function _ssConvPersona(l){ var ig=l.ig||{}; if(ig.passadoLucas) return {txt:'Persona pausada · você está atendendo',cor:'#f59e0b',pausada:true}; if(ig.pausadoAte&&ig.pausadoAte>Date.now()) return {txt:'Persona aguardando até '+_ssConvHora(ig.pausadoAte),cor:'#f59e0b',pausada:true}; return {txt:'Persona atendendo',cor:'#22c55e',pausada:false}; }
+function _ssConversasHTML(daView,modoLucas){ // modoLucas=false: equipe (João) vê só a conversa e a caixa de resposta, sem nada da persona
+  var lista=daView.filter(function(l){return l.ig_conversa||(l.ig&&l.ig.igsid);}).map(function(l){var m=_ssConvMsgs(l);return {l:l,ult:m[m.length-1]||null};}).sort(function(a,b){return ((b.ult&&b.ult.at)||0)-((a.ult&&a.ult.at)||0);});
+  if(!lista.length) return '<div style="background:var(--card);border:1px solid var(--border);border-radius:14px;padding:30px;text-align:center;color:var(--muted);font-size:14px;">Nenhuma conversa do Instagram ainda.<br>Assim que um @ da sua carteira responder no direct, a conversa aparece aqui.</div>';
+  if(!_ssConvSel||!lista.some(function(x){return x.l._id===_ssConvSel;})) _ssConvSel=lista[0].l._id;
+  var H='<div style="display:flex;gap:12px;flex-wrap:wrap;align-items:stretch;">';
+  H+='<div style="flex:1 1 260px;max-width:340px;background:var(--card);border:1px solid var(--border);border-radius:14px;overflow:auto;max-height:640px;">';
+  lista.forEach(function(x){ var l=x.l, at=(l._id===_ssConvSel), pend=!!(x.ult&&x.ult.quem==='lead');
+    var prev=x.ult?((x.ult.quem==='lead'?'':(!modoLucas?'Você: ':(x.ult.quem==='lucas'?'Você: ':(x.ult.quem==='equipe'?((x.ult.por||'Equipe')+': '):'Persona: '))))+String(x.ult.texto||'')):'';
+    H+='<div onclick="_ssConvSel=\''+l._id+'\';_ssRerender();" style="padding:12px 14px;cursor:pointer;border-bottom:1px solid var(--border);background:'+(at?'rgba(192,132,252,.14)':'transparent')+';">'+
+      '<div style="display:flex;justify-content:space-between;gap:8px;"><div style="font-size:13px;font-weight:700;color:var(--white);overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">'+(pend?'🟣 ':'')+esc(l.dono||l.loja||'Lead')+'</div><div style="font-size:11px;color:var(--muted);white-space:nowrap;">'+_ssConvHora(x.ult&&x.ult.at)+'</div></div>'+
+      '<div style="font-size:11px;color:#c084fc;">@'+esc((l.igDono||l.igLoja||'').replace(/^@/,''))+'</div>'+
+      '<div style="font-size:12px;color:var(--muted);overflow:hidden;text-overflow:ellipsis;white-space:nowrap;margin-top:2px;">'+esc(prev.slice(0,80))+'</div></div>';
+  });
+  H+='</div>';
+  var l=ssLeads[_ssConvSel]?Object.assign({_id:_ssConvSel},ssLeads[_ssConvSel]):lista[0].l;
+  var msgs=_ssConvMsgs(l), jan=_ssConvJanela(l), per=_ssConvPersona(l);
+  H+='<div style="flex:3 1 380px;background:var(--card);border:1px solid var(--border);border-radius:14px;display:flex;flex-direction:column;max-height:640px;min-height:460px;">';
+  H+='<div style="padding:12px 16px;border-bottom:1px solid var(--border);display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;">'+
+     '<div><div style="font-size:15px;font-weight:700;color:var(--white);">'+esc(l.dono||'')+(l.loja?' · <span style="color:var(--muted);font-weight:400;">'+esc(l.loja)+'</span>':'')+'</div>'+
+     '<div style="font-size:12px;"><a href="https://instagram.com/'+esc((l.igDono||l.igLoja||'').replace(/^@/,''))+'" target="_blank" style="color:#c084fc;">@'+esc((l.igDono||l.igLoja||'').replace(/^@/,''))+'</a>'+(modoLucas?' · <span style="color:'+per.cor+';">● '+per.txt+'</span>':'')+'</div></div>'+
+     '<div style="display:flex;gap:6px;">'+
+       (!modoLucas?'':per.pausada?'<button onclick="ssConvPersona(\''+l._id+'\',\'devolver\')" class="btn btn-outline" style="font-size:12px;padding:6px 12px;">Devolver pra persona</button>'
+                   :'<button onclick="ssConvPersona(\''+l._id+'\',\'pausar\')" class="btn btn-outline" style="font-size:12px;padding:6px 12px;">Assumir (pausar persona)</button>')+
+       '<button onclick="abrirSSDetalhe(\''+l._id+'\')" class="btn btn-outline" style="font-size:12px;padding:6px 12px;">Ficha</button></div></div>';
+  H+='<div id="ssConvMsgs" style="flex:1;overflow:auto;padding:14px 16px;display:flex;flex-direction:column;gap:8px;">';
+  if(!msgs.length) H+='<div style="color:var(--muted);font-size:13px;text-align:center;margin-top:30px;">Sem mensagens registradas ainda.</div>';
+  msgs.forEach(function(m){ var lead=(m.quem==='lead'), luc=(m.quem==='lucas');
+    H+='<div style="display:flex;justify-content:'+(lead?'flex-start':'flex-end')+';"><div style="max-width:78%;padding:9px 12px;border-radius:14px;font-size:13px;line-height:1.45;white-space:pre-wrap;word-break:break-word;background:'+(lead?'var(--card2)':(luc?'var(--purple)':'rgba(192,132,252,.22)'))+';color:'+(luc?'#fff':'var(--white)')+';border:1px solid '+(lead?'var(--border)':'transparent')+';">'+
+       (lead||!modoLucas?'':'<div style="font-size:10px;font-weight:700;opacity:.75;margin-bottom:2px;">'+(luc?'VOCÊ':(m.quem==='equipe'?esc((m.por||'EQUIPE').toUpperCase()):'PERSONA'))+'</div>')+esc(m.texto||'')+
+       '<div style="font-size:10px;opacity:.6;text-align:right;margin-top:3px;">'+_ssConvHora(m.at)+'</div></div></div>';
+  });
+  H+='</div>';
+  H+='<div style="padding:10px 12px;border-top:1px solid var(--border);">'+
+     '<div style="font-size:11px;color:'+jan.cor+';margin-bottom:6px;">'+jan.txt+'</div>'+
+     '<div style="display:flex;gap:8px;align-items:flex-end;">'+
+     '<textarea id="ssConvTxt" '+(jan.ok?'':'disabled ')+'oninput="_ssConvDraft[\''+l._id+'\']=this.value" onkeydown="if(event.key===\'Enter\'&&!event.shiftKey){event.preventDefault();ssConvEnviar(\''+l._id+'\');}" placeholder="'+(jan.ok?'Escreva como você (Enter envia, Shift+Enter quebra linha)':'Responda pelo app do Instagram')+'" style="flex:1;min-height:44px;max-height:140px;resize:vertical;background:var(--card2);border:1px solid var(--border);border-radius:10px;color:var(--white);padding:10px;font-size:13px;font-family:inherit;">'+esc(_ssConvDraft[l._id]||'')+'</textarea>'+
+     '<button id="ssConvBtn" '+(jan.ok?'':'disabled ')+'onclick="ssConvEnviar(\''+l._id+'\')" style="background:var(--purple);color:#fff;border:none;padding:11px 18px;border-radius:10px;font-size:13px;font-weight:700;cursor:pointer;opacity:'+(jan.ok?'1':'.4')+';"><i class="ti ti-send"></i> Enviar</button></div>'+
+     (modoLucas?'<div style="font-size:11px;color:var(--muted);margin-top:6px;">Quando você responde por aqui, a persona fica 6h sem responder esse lead.</div>':'')+'</div>';
+  H+='</div></div>';
+  return H;
+}
+async function ssConvEnviar(id){
+  if(_ssConvEnviando)return; var ta=document.getElementById('ssConvTxt'); var txt=((ta&&ta.value)||'').trim(); if(!txt)return;
+  _ssConvEnviando=true; var bt=document.getElementById('ssConvBtn'); if(bt){bt.disabled=true;bt.innerHTML='Enviando…';}
+  try{
+    var r=await fetch(RECEBERLEAD_URL+'/ig-enviar?secret='+WEBHOOK_SECRET,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({secret:WEBHOOK_SECRET,leadId:id,texto:txt,por:_ssMeuNome()})});
+    var j=await r.json().catch(function(){return {};});
+    if(!r.ok||!j.ok){ alert('Não enviou: '+(j.erro||('erro '+r.status))); }
+    else { _ssConvDraft[id]=''; if(ta)ta.value=''; }
+  }catch(e){ alert('Não enviou (sem conexão com o servidor).'); }
+  _ssConvEnviando=false; _ssRerender();
+}
+async function ssConvPersona(id,acao){
+  try{ var r=await fetch(RECEBERLEAD_URL+'/ig-enviar?secret='+WEBHOOK_SECRET,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({secret:WEBHOOK_SECRET,leadId:id,acao:acao,por:_ssMeuNome()})}); var j=await r.json().catch(function(){return {};}); if(!r.ok||!j.ok) alert('Não deu: '+(j.erro||r.status)); }catch(e){ alert('Sem conexão com o servidor.'); }
+}
+function _ssConvAfter(){ var b=document.getElementById('ssConvMsgs'); if(b)b.scrollTop=b.scrollHeight; var ta=document.getElementById('ssConvTxt'); if(ta&&window._ssConvFoco){ ta.focus(); ta.selectionStart=ta.selectionEnd=ta.value.length; } }
+document.addEventListener('focusin',function(e){ window._ssConvFoco=!!(e.target&&e.target.id==='ssConvTxt'); });
 // ===== TAREFAS DO DIA =====
 function _ssTarefasHTML(daView,gestor,eu){
   // busca por nome/@ dentro das tarefas
@@ -36948,7 +37012,7 @@ function _ssMetricasHTML(todos,gestor,eu){
   return H;
 }
 var _ssCharts={};
-function _ssAfterRender(){ if(_ssView!=='metricas')return; if(typeof _finLoadChartJs==='function'){ _finLoadChartJs(ssDrawCharts); } else if(window.Chart){ ssDrawCharts(); } }
+function _ssAfterRender(){ if(_ssView==='conversas'){ _ssConvAfter(); return; } if(_ssView!=='metricas')return; if(typeof _finLoadChartJs==='function'){ _finLoadChartJs(ssDrawCharts); } else if(window.Chart){ ssDrawCharts(); } }
 function ssDrawCharts(){
   if(!window.Chart)return;
   Object.values(_ssCharts||{}).forEach(function(c){try{c.destroy();}catch(e){}}); _ssCharts={};
