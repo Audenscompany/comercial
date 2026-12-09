@@ -36692,7 +36692,8 @@ function _ssDmListen(modoLucas,eu){
 function _ssThreads(modoLucas,eu){
   var D=window.ssIgDm||{}, porUser={};
   Object.keys(ssLeads||{}).forEach(function(k){ var l=ssLeads[k]||{}; [l.igDono,l.igLoja].forEach(function(h){ var u=_ssConvUser({igDono:h}).toLowerCase(); if(u&&!porUser[u]) porUser[u]=k; }); });
-  return Object.keys(D).map(function(k){ var t=D[k]||{}; var lid=(t.leadId&&ssLeads[t.leadId])?t.leadId:porUser[String(t.username||'').toLowerCase()];
+  function porTexto(t){ var m=t.msgs||{}; var p=Object.keys(m).map(function(q){return m[q];}).filter(function(x){return x&&x.quem!=='lead';}).sort(function(a,b){return (a.at||0)-(b.at||0);})[0]; if(!p)return null; var tx=String(p.texto||'').trim().toLowerCase(); var ach=Object.keys(ssLeads||{}).filter(function(id){ var n=String((ssLeads[id]||{}).dono||'').trim().toLowerCase(); return n.length>=3 && (tx.indexOf(n+',')===0||tx.indexOf('fala, '+n)===0||tx.indexOf('fala '+n)===0); }); return ach.length===1?ach[0]:null; }
+  return Object.keys(D).map(function(k){ var t=D[k]||{}; var lid=(t.leadId&&ssLeads[t.leadId])?t.leadId:(porUser[String(t.username||'').toLowerCase()]||(!t.username?porTexto(t):null));
     var lead=lid?Object.assign({_id:lid},ssLeads[lid]):null; var m=t.msgs||{};
     var msgs=Object.keys(m).map(function(q){return m[q];}).filter(function(x){return x&&!/^\[INSTRUCAO/.test(String(x.texto||''));}).sort(function(a,b){return (a.at||0)-(b.at||0);});
     return {key:k,t:t,lead:lead,resp:lead?(lead.responsavel||''):'',msgs:msgs,ult:msgs[msgs.length-1]||null,at:t.ultimoAt||0}; })
@@ -36736,7 +36737,7 @@ function _ssConversasHTML(daView,modoLucas){ // modoLucas=false: equipe (João) 
      '</div></div>';
   H+='<div style="flex:1;overflow-y:auto;border-top:1px solid var(--border);">';
   if(!lista.length) H+='<div style="padding:30px 20px;text-align:center;color:var(--muted);font-size:13px;">'+(todas.length?'Nenhuma conversa nesse filtro.':'Nenhuma conversa ainda. As mensagens do direct aparecem aqui a partir do momento em que o sistema foi ligado.')+'</div>';
-  lista.forEach(function(x){ var u=x.t.username||'', at=(x.key===_ssConvSel), cor=_ssConvCor(u||x.key);
+  lista.forEach(function(x){ var u=x.t.username||(x.lead?_ssConvUser(x.lead):''), at=(x.key===_ssConvSel), cor=_ssConvCor(u||x.key);
     var tags='';
     if(modoLucas){ tags+=x.lead?'<span style="font-size:11px;font-weight:600;padding:2px 7px;border-radius:6px;white-space:nowrap;flex-shrink:0;background:'+(x.resp==='Lucas'?'rgba(192,132,252,.18)':'rgba(56,189,248,.16)')+';color:'+(x.resp==='Lucas'?'#c084fc':'#38bdf8')+';">'+esc(x.resp||'Sem dono')+'</span>':'<span style="font-size:11px;font-weight:600;padding:2px 7px;border-radius:6px;white-space:nowrap;flex-shrink:0;background:rgba(148,163,184,.15);color:#94a3b8;">Sem cadastro</span>';
       if(iaAtiva(x)) tags+='<span style="font-size:11px;font-weight:600;padding:2px 7px;border-radius:6px;white-space:nowrap;flex-shrink:0;background:rgba(34,197,94,.15);color:#22c55e;">Gio</span>'; }
@@ -36753,7 +36754,7 @@ function _ssConversasHTML(daView,modoLucas){ // modoLucas=false: equipe (João) 
     H+='<div style="flex:1;display:flex;flex-direction:column;align-items:center;justify-content:center;color:var(--muted);text-align:center;padding:20px;"><i class="ti ti-message-circle" style="font-size:44px;opacity:.6;"></i><div style="font-size:17px;color:var(--silver);margin-top:10px;">Escolha uma conversa</div><div style="font-size:13px;margin-top:4px;">'+(modoLucas?'A Gio responde sozinha os seus cadastrados; aqui você acompanha e responde quem quiser.':'Aqui você responde seus leads sem abrir o Instagram.')+'</div></div></div></div>';
     return H;
   }
-  var x=sel, u=x.t.username||'', cor=_ssConvCor(u||x.key), jan=_ssConvJanelaT(x), comIA=modoLucas&&x.lead&&x.resp==='Lucas', per=comIA?_ssConvPersona(x.lead):null;
+  var x=sel, u=x.t.username||(x.lead?_ssConvUser(x.lead):''), cor=_ssConvCor(u||x.key), jan=_ssConvJanelaT(x), comIA=modoLucas&&x.lead&&x.resp==='Lucas', per=comIA?_ssConvPersona(x.lead):null;
   H+='<div style="padding:14px 18px;border-bottom:1px solid var(--border);display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;">'+
      '<div style="display:flex;gap:12px;align-items:center;min-width:0;"><div style="width:40px;height:40px;border-radius:50%;background:'+cor[0]+';color:'+cor[1]+';display:flex;align-items:center;justify-content:center;font-weight:700;">'+esc((String(u).replace(/[^a-z0-9]/gi,'')[0]||'?').toUpperCase())+'</div>'+
      '<div style="min-width:0;"><a href="https://instagram.com/'+esc(u)+'" target="_blank" style="font-size:15px;font-weight:700;color:var(--white);text-decoration:none;">@'+esc(u)+'</a>'+
