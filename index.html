@@ -36771,7 +36771,15 @@ function _ssDmListen(modoLucas,eu){
 function _ssThreads(modoLucas,eu){
   var D=window.ssIgDm||{}, porUser={};
   Object.keys(ssLeads||{}).forEach(function(k){ var l=ssLeads[k]||{}; [l.igDono,l.igLoja].forEach(function(h){ var u=_ssConvUser({igDono:h}).toLowerCase(); if(u&&!porUser[u]) porUser[u]=k; }); });
-  function porTexto(t){ var m=t.msgs||{}; var p=Object.keys(m).map(function(q){return m[q];}).filter(function(x){return x&&x.quem!=='lead';}).sort(function(a,b){return (a.at||0)-(b.at||0);})[0]; if(!p)return null; var tx=String(p.texto||'').trim().toLowerCase(); var ach=Object.keys(ssLeads||{}).filter(function(id){ var n=String((ssLeads[id]||{}).dono||'').trim().toLowerCase(); return n.length>=3 && (tx.indexOf(n+',')===0||tx.indexOf('fala, '+n)===0||tx.indexOf('fala '+n)===0); }); return ach.length===1?ach[0]:null; }
+  function porTexto(t){ var m=t.msgs||{}; var p=Object.keys(m).map(function(q){return m[q];}).filter(function(x){return x&&x.quem!=='lead';}).sort(function(a,b){return (a.at||0)-(b.at||0);})[0]; if(!p)return null;
+    // v9.60: acha o lead pelo nome no começo da mensagem ("Fala, Pedro Reis!" ganha de "Pedro"; ignora acento) ou pelo texto do passo da cadência que foi copiado
+    function nz(x){ return String(x||'').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g,'').replace(/\s+/g,' ').trim(); }
+    var tx=nz(p.texto), corpo=tx.replace(/^(fala|oi|ola|opa|e ai|bom dia|boa tarde|boa noite)[,!\s]+/,''), ach=[];
+    Object.keys(ssLeads||{}).forEach(function(id){ var n=nz((ssLeads[id]||{}).dono); if(n.length<2||corpo.indexOf(n)!==0)return; var prox=corpo.charAt(n.length); if(prox&&/[a-z0-9]/.test(prox))return; ach.push({id:id,n:n.length}); });
+    if(ach.length){ ach.sort(function(a,b){return b.n-a.n;}); if(ach.length===1||ach[0].n>ach[1].n) return ach[0].id; }
+    var ini=tx.replace(/[^a-z0-9 ]/g,'').slice(0,60); if(ini.length<25) return null; var porMsg=[];
+    Object.keys(ssLeads||{}).forEach(function(id){ var l=ssLeads[id]||{}; if(!l.cadencia&&!l.cadenciaConv)return; try{ var lx=Object.assign({_id:id},l), ns=_ssNextStep(lx)||_ssNextStepConv(lx); if(!ns||!ns.texto)return; var v=nz(_ssRenderTexto(ns.texto,lx)).replace(/[^a-z0-9 ]/g,'').slice(0,60); if(v===ini) porMsg.push(id); }catch(e){} });
+    return porMsg.length===1?porMsg[0]:null; }
   return Object.keys(D).map(function(k){ var t=D[k]||{}; var lid=(t.leadId&&ssLeads[t.leadId])?t.leadId:(porUser[String(t.username||'').toLowerCase()]||(!t.username?porTexto(t):null));
     var lead=lid?Object.assign({_id:lid},ssLeads[lid]):null; var m=t.msgs||{};
     var msgs=Object.keys(m).map(function(q){return m[q];}).filter(function(x){return x&&!/^\[INSTRUCAO/.test(String(x.texto||''));}).sort(function(a,b){return (a.at||0)-(b.at||0);});
