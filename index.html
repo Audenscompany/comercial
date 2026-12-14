@@ -5250,10 +5250,11 @@ function buildNav(){
       {id:'favoritos',icon:'ti-star',label:'Favoritos'}
     ]},
     {group:'Prospecção',icon:'ti-target-arrow',items:[
-      {id:'pregao',icon:'ti-flame',label:'Pregão'},
-      {id:'fria',icon:'ti-snowflake',label:'Fria'},
-      {id:'prosp-grupo',icon:'ti-users-group',label:'Grupo'},
-      {id:'reativacao',icon:'ti-rotate-clockwise-2',label:'Reativação'},
+      {id:'prosp-visao',icon:'ti-layout-dashboard',label:'Leads das listas'},
+      {id:'fria',icon:'ti-snowflake',label:'Lista Fria'},
+      {id:'prosp-grupo',icon:'ti-users-group',label:'Lista Grupo'},
+      {id:'pregao',icon:'ti-flame',label:'Pregão (pós-reunião)'},
+      {id:'reativacao',icon:'ti-rotate-clockwise-2',label:'Reativação da base'},
       {id:'reat-blast',icon:'ti-speakerphone',label:'Disparo Reta Final'},
       {id:'bf-blast',icon:'ti-shopping-bag',label:'Disparo Black Friday'}
     ]},
@@ -5483,7 +5484,7 @@ function showPage(id){
     'contratos':renderContratos,'audens-day':renderAudensDay,
     'reunioes-noshow':renderReunioesNoshow,'audens-command':renderAudensCommand,'intel':renderIntelComercial,'bdr':renderBDR,'busca-ia':renderBuscaIA,
     'avaliacoes':renderAvaliacoes,'vendas':renderVendas,'metas':renderMetas,
-    'followup':renderFollowup,'pregao':renderPregao,'fria':renderFria,'prosp-grupo':renderProspGrupo,'reat-blast':renderReatBlast,'bf-blast':renderBfBlast,'social-selling':renderSocialSelling,'parceiros':renderParceiros,'projeto-bh90':renderProjetoBH90,'export-dados':renderExportDados
+    'followup':renderFollowup,'pregao':renderPregao,'fria':renderFria,'prosp-visao':renderProspVisao,'prosp-grupo':renderProspGrupo,'reat-blast':renderReatBlast,'bf-blast':renderBfBlast,'social-selling':renderSocialSelling,'parceiros':renderParceiros,'projeto-bh90':renderProjetoBH90,'export-dados':renderExportDados
   };
   var area=document.getElementById('content');
   if(CU&&CU.email==='joao@audens.com'&&['financeiro','fin-dashboard','fin-receitas','fin-despesas','fin-lancamentos','fin-contas'].indexOf(id)>=0){ if(area){area.innerHTML='<div class="page active"><div style="padding:48px 24px;text-align:center;color:var(--muted);"><i class="ti ti-lock" style="font-size:32px;display:block;margin-bottom:10px;"></i>Acesso ao Financeiro restrito.</div></div>';area.setAttribute('data-page',id);} return; }
@@ -5505,6 +5506,7 @@ function showPage(id){
     if(id==='contratos') setTimeout(loadContratosPage,50);
     if(id==='audens-day') setTimeout(adDayInit,50);
     if(id==='fria') setTimeout(friaLoadStats,50);
+    if(id==='prosp-visao') setTimeout(prospLoad,50);
     if(id==='prosp-grupo') setTimeout(grupoLoadStats,50);
     if(id==='social-selling') setTimeout(_ssAfterRender,80);
     if(id==='bf-blast'){ setTimeout(bfLoadStats,50); setTimeout(_reatCarregarContratos,60); if(typeof _fuSheetCache!=='undefined'&&_fuSheetCache===null&&!_fuSheetLoading){ _fuSheetLoading=true; _fuLoadSheetLeads().then(function(){_fuSheetLoading=false;}).catch(function(){_fuSheetLoading=false;}); } }
@@ -35545,6 +35547,123 @@ function renderCadenciaPainel(){
 
 // ═══════════ PROSPECÇÃO FRIA (lista grande — 50/dia, 3 toques) ═══════════
 var _friaStats=null;
+
+// ===================== PROSPECÇÃO · LEADS DAS LISTAS (v9.82, 14/12) =====================
+// Uma tela só com todo lead que saiu de lista (fria, grupo, disparos, reativação): faturamento, onde está, se parou de responder
+// e se o João está retomando. Dados do kanban + /prosp-resumo (contagem das listas, quem tem dados sem card, retomada, último contato).
+var _prospRes=null,_prospLoading=false,_prospF={lista:'todas',sit:'todos',fat:'todos',q:''};
+async function prospLoad(){
+  if(_prospLoading)return; _prospLoading=true;
+  try{ var r=await fetch(RECEBERLEAD_URL+'/prosp-resumo?secret='+WEBHOOK_SECRET,{method:'POST'}); var j=await r.json(); if(j&&j.ok)_prospRes=j; }catch(e){}
+  _prospLoading=false; _prospRedraw();
+}
+function _prospRedraw(){ var a=document.getElementById('content'); if(a&&a.getAttribute('data-page')==='prosp-visao') a.innerHTML=renderProspVisao(); }
+function prospFiltro(k,v){ _prospF[k]=v; _prospRedraw(); }
+function prospBusca(v){ _prospF.q=v; clearTimeout(window._prospT); window._prospT=setTimeout(function(){ _prospRedraw(); var i=document.getElementById('prosp-q'); if(i){i.focus();i.setSelectionRange(i.value.length,i.value.length);} },250); }
+function _prospLista(o){ var s=String(o.origem||'')+' '+String(o._source||''); if(/fria/i.test(s))return 'fria'; if(/grupo/i.test(s))return 'grupo'; if(/black/i.test(s))return 'black'; if(/reta final|reat-blast|disparo/i.test(s))return 'disparo'; if(/reativ/i.test(s))return 'reativacao'; return ''; }
+var _PROSP_LISTAS={fria:['🧊','Fria','#60a5fa'],grupo:['👥','Grupo','#a78bfa'],disparo:['📣','Reta Final','#f59e0b'],black:['🖤','Black Friday','#e5e7eb'],reativacao:['♻️','Reativação','#f59e0b']};
+function _prospFat(txt){ var s=String(txt||'').toLowerCase(); if(!s||s==='none'||/^\s*(r\$)?\s*(at[eé]|menos de|abaixo)/.test(s))return 0; var m=s.match(/\d[\d.,]*/); if(!m)return 0; var x=parseFloat(m[0].replace(/\.(?=\d{3})/g,'').replace(',','.'))||0; return x<1000?x*1000:x; }
+function _prospDias(ms){ if(!ms)return ''; var d=Math.floor((Date.now()-ms)/86400000); return d<=0?'hoje':(d===1?'ontem':'há '+d+' dias'); }
+function _prospT9(t){ return String(t||'').replace(/\D/g,'').slice(-9); }
+function _prospSit(k,o){
+  var st=String(o.status||'').toLowerCase(), R=(_prospRes&&_prospRes.retomada)||{}, U=(_prospRes&&_prospRes.ultimo)||{};
+  if(st==='fechado')return {id:'venda',t:'✅ Venda',c:'#22c55e'};
+  if(st==='reuniao'||o.reuniao)return {id:'reuniao',t:'📅 Reunião',c:'#22c55e'};
+  if(st==='arquivado')return {id:'arquivado',t:'🗄️ Arquivado',c:'var(--muted)'};
+  var rt=((_prospRes&&_prospRes.retornos)||{})[_prospT9(o.telefone)];
+  if(rt&&rt.status==='agendado')return {id:'retornar',t:'📆 Chamar em '+String(rt.dia||'').split('-').reverse().slice(0,2).join('/')+(rt.motivo?' · '+String(rt.motivo).slice(0,50):''),c:'#60a5fa'};
+  var r=R[_prospT9(o.telefone)];
+  if(r&&r.status==='ativa')return {id:'retomada',t:'🔁 Em retomada · toque '+(r.toque||0)+'/'+(r.total||4)+(r.proximo?' · próximo '+new Date(r.proximo).toLocaleDateString('pt-BR',{day:'2-digit',month:'2-digit'}):''),c:'#c084fc'};
+  if(r&&r.status==='respondeu')return {id:'conversando',t:'💬 Respondeu a retomada',c:'#22c55e'};
+  var u=U[k];
+  if(!u)return {id:'sem',t:'Sem conversa registrada',c:'var(--muted)'};
+  if(!u.nosso)return {id:'responder',t:'⚠️ Ele falou por último · '+_prospDias(u.at),c:'#f87171'};
+  if(Date.now()-u.at>20*3600000)return {id:'parado',t:'⏸️ Parado '+_prospDias(u.at),c:'#f59e0b'};
+  return {id:'conversando',t:'🟢 Conversando',c:'#22c55e'};
+}
+async function prospRetomar(keys,parar,lista){
+  if(!Array.isArray(keys))keys=[keys];
+  if(!parar&&!confirm('Colocar '+keys.length+' lead(s) na retomada do João?\n\nEle manda até 4 mensagens (dia 0, 2, 5 e 9) retomando de onde a conversa parou. Se o lead responder, a régua para e o João continua até agendar.'))return;
+  try{ var r=await fetch(RECEBERLEAD_URL+'/prosp-retomar?secret='+WEBHOOK_SECRET,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({keys:keys,parar:!!parar,lista:lista||'',criarCard:!!lista})}); var j=await r.json();
+    (typeof showToast==='function'?showToast:alert)(j&&j.ok?(parar?'Retomada parada.':'✅ '+j.n+' lead(s) na retomada. O João começa na próxima volta (até 10 min, em horário comercial).'):'Erro ao salvar');
+  }catch(e){ alert('Erro: '+e.message); }
+  setTimeout(prospLoad,800);
+}
+function renderProspVisao(){
+  var K=kanbanData||{}, P=_prospRes||{}, f=P.fria||{}, g=P.grupo||{};
+  var rows=Object.keys(K).map(function(k){var o=K[k]||{};var l=_prospLista(o);return l?{k:k,o:o,l:l,fat:_prospFat(o.faturamento||o.faixa),sit:_prospSit(k,o)}:null;}).filter(Boolean);
+  var n40=rows.filter(function(r){return r.fat>=40000;}), reun=rows.filter(function(r){return r.sit.id==='reuniao';}), vend=rows.filter(function(r){return r.sit.id==='venda';});
+  var parados40=n40.filter(function(r){return r.sit.id==='parado'||r.sit.id==='responder'||r.sit.id==='sem';});
+  var contat=(f.total||0)-(f.novo||0)+(g.total||0)-(g.novo||0), resp=(f.respondeu||0)+(g.respondeu||0);
+  function kpi(l,v,c,sub){return '<div style="flex:1;min-width:130px;background:var(--card2);border:1px solid var(--border);border-radius:14px;padding:14px 16px;"><div style="font-size:10.5px;color:var(--muted);text-transform:uppercase;letter-spacing:.5px;">'+l+'</div><div style="font-size:24px;font-weight:800;color:'+(c||'var(--white)')+';margin-top:4px;">'+v+'</div>'+(sub?'<div style="font-size:11px;color:var(--muted);">'+sub+'</div>':'')+'</div>';}
+  var H='<div class="page active"><div style="max-width:1200px;margin:0 auto;">';
+  H+='<div style="display:flex;justify-content:space-between;align-items:flex-end;gap:12px;flex-wrap:wrap;margin-bottom:16px;"><div><div style="font-size:11px;letter-spacing:2px;color:var(--purple3);font-weight:700;">PROSPECÇÃO</div><div style="font-family:var(--font-bn),sans-serif;font-size:26px;color:var(--white);">🎯 Leads das listas</div><div style="font-size:13px;color:var(--muted);margin-top:4px;">Todo lead que saiu de uma lista (fria, grupo, disparos e reativação), onde ele está e se o João está retomando.</div></div>'+
+     '<button onclick="prospLoad()" class="btn btn-outline" style="font-size:12px;padding:7px 14px;"><i class="ti ti-refresh"></i> '+(_prospLoading?'Atualizando…':'Atualizar')+'</button></div>';
+  H+='<div style="display:flex;gap:10px;flex-wrap:wrap;margin-bottom:10px;">'+
+     kpi('Contatados',contat.toLocaleString('pt-BR'),'',((f.total||0)+(g.total||0)).toLocaleString('pt-BR')+' nas listas')+
+     kpi('Responderam',resp.toLocaleString('pt-BR'),'#60a5fa',contat?Math.round(resp/contat*100)+'% dos contatados':'')+
+     kpi('Viraram card',rows.length,'#c084fc')+
+     kpi('Qualificados 40 mil+',n40.length,'#22c55e')+
+     kpi('Reuniões',reun.length,'#22c55e')+
+     kpi('Vendas',vend.length,'#22c55e')+
+     kpi('40 mil+ parados',parados40.length,parados40.length?'#f87171':'var(--white)','precisam de retomada')+'</div>';
+  if(!_prospRes) H+='<div style="font-size:12px;color:var(--muted);margin:6px 0 14px;">Carregando conversas e retomadas…</div>';
+  // filtros
+  function chip(k,v,l){var on=_prospF[k]===v;return '<button onclick="prospFiltro(\''+k+'\',\''+v+'\')" style="border:1px solid '+(on?'var(--purple)':'var(--border)')+';background:'+(on?'rgba(124,58,237,.18)':'var(--card2)')+';color:'+(on?'#fff':'var(--silver)')+';border-radius:999px;padding:5px 12px;font-size:12px;cursor:pointer;">'+l+'</button>';}
+  var listasUsadas={}; rows.forEach(function(r){listasUsadas[r.l]=(listasUsadas[r.l]||0)+1;});
+  H+='<div style="display:flex;gap:6px;flex-wrap:wrap;align-items:center;margin:14px 0 8px;"><span style="font-size:11px;color:var(--muted);width:70px;">Lista</span>'+chip('lista','todas','Todas ('+rows.length+')')+Object.keys(_PROSP_LISTAS).filter(function(l){return listasUsadas[l];}).map(function(l){var x=_PROSP_LISTAS[l];return chip('lista',l,x[0]+' '+x[1]+' ('+listasUsadas[l]+')');}).join('')+'</div>';
+  H+='<div style="display:flex;gap:6px;flex-wrap:wrap;align-items:center;margin-bottom:8px;"><span style="font-size:11px;color:var(--muted);width:70px;">Situação</span>'+chip('sit','todos','Todas')+chip('sit','acao','🔥 Precisa de ação')+chip('sit','retomada','🔁 Em retomada')+chip('sit','retornar','📆 Chamar depois')+chip('sit','conversando','💬 Conversando')+chip('sit','reuniao','📅 Reunião')+chip('sit','venda','✅ Venda')+chip('sit','arquivado','🗄️ Arquivado')+'</div>';
+  H+='<div style="display:flex;gap:6px;flex-wrap:wrap;align-items:center;margin-bottom:14px;"><span style="font-size:11px;color:var(--muted);width:70px;">Faturamento</span>'+chip('fat','todos','Todos')+chip('fat','40','40 mil+')+chip('fat','100','100 mil+')+chip('fat','sem','Sem faturamento')+
+     '<input id="prosp-q" value="'+esc(_prospF.q)+'" oninput="prospBusca(this.value)" placeholder="Buscar nome, loja, segmento…" class="f-input" style="margin:0 0 0 auto;width:240px;padding:7px 10px;"></div>';
+  var q=String(_prospF.q||'').toLowerCase();
+  var vis=rows.filter(function(r){
+    if(_prospF.lista!=='todas'&&r.l!==_prospF.lista)return false;
+    var s=r.sit.id; if(_prospF.sit==='acao'){ if(!(s==='parado'||s==='responder'||s==='sem'))return false; } else if(_prospF.sit!=='todos'&&s!==_prospF.sit)return false;
+    if(_prospF.fat==='40'&&r.fat<40000)return false; if(_prospF.fat==='100'&&r.fat<100000)return false; if(_prospF.fat==='sem'&&r.fat>0)return false;
+    if(q){ var o=r.o; if((String(o.nome||'')+' '+(o.empresa||'')+' '+(o.segmento||'')+' '+(o.faturamento||'')+' '+(o.dorPrincipal||'')).toLowerCase().indexOf(q)<0)return false; }
+    return true;
+  }).sort(function(a,b){var pa={responder:0,parado:1,sem:2,retomada:3,retornar:4,conversando:5,reuniao:6,venda:7,arquivado:8};return (b.fat-a.fat)||((pa[a.sit.id]||9)-(pa[b.sit.id]||9));});
+  var semRet=vis.filter(function(r){return r.sit.id==='parado'||r.sit.id==='sem'||r.sit.id==='responder';}).map(function(r){return r.k;});
+  H+='<div style="background:var(--card2);border:1px solid var(--border);border-radius:14px;overflow:hidden;margin-bottom:18px;">'+
+     '<div style="display:flex;justify-content:space-between;align-items:center;padding:12px 16px;border-bottom:1px solid var(--border);gap:10px;flex-wrap:wrap;"><div style="font-size:14px;color:var(--white);font-weight:700;">'+vis.length+' lead(s)</div>'+
+     (semRet.length?'<button onclick="prospRetomar(['+semRet.map(function(k){return '\''+k+'\'';}).join(',')+'])" class="btn" style="background:var(--purple);color:#fff;border:none;padding:7px 14px;border-radius:9px;font-size:12px;font-weight:700;cursor:pointer;">🔁 Colocar os '+semRet.length+' parados na retomada</button>':'')+'</div>'+
+     '<div style="overflow-x:auto;"><table style="width:100%;border-collapse:collapse;font-size:12.5px;"><thead><tr style="text-align:left;color:var(--muted);font-size:11px;text-transform:uppercase;letter-spacing:.4px;">'+
+     '<th style="padding:9px 14px;">Lead</th><th style="padding:9px 8px;">Lista</th><th style="padding:9px 8px;">Faturamento</th><th style="padding:9px 8px;">O que sabemos</th><th style="padding:9px 8px;">Situação</th><th style="padding:9px 14px;text-align:right;">Ações</th></tr></thead><tbody>';
+  vis.slice(0,400).forEach(function(r){
+    var o=r.o, L=_PROSP_LISTAS[r.l], u=((_prospRes||{}).ultimo||{})[r.k], tel=String(o.telefone||'').replace(/\D/g,'');
+    var sabe=[o.segmento,o.empresa,o.dorPrincipal].filter(Boolean).join(' · ')||(u&&u.ultLead?'“'+u.ultLead+'”':'');
+    var emRet=r.sit.id==='retomada';
+    H+='<tr style="border-top:1px solid var(--border);">'+
+       '<td style="padding:9px 14px;"><a href="javascript:void(0)" onclick="abrirDetalheKanban(\''+r.k+'\')" style="color:var(--white);font-weight:700;text-decoration:none;">'+esc(o.nome||'(sem nome)')+'</a><div style="font-size:11px;color:var(--muted);">'+(u&&u.msgsLead?u.msgsLead+' msg(s) dele':'')+'</div></td>'+
+       '<td style="padding:9px 8px;white-space:nowrap;color:'+L[2]+';">'+L[0]+' '+L[1]+'</td>'+
+       '<td style="padding:9px 8px;white-space:nowrap;color:'+(r.fat>=40000?'#22c55e':'var(--silver)')+';font-weight:'+(r.fat>=40000?'700':'400')+';">'+(r.fat?esc(String(o.faturamento||o.faixa).slice(0,40)):'<span style="color:var(--muted);">não falou</span>')+'</td>'+
+       '<td style="padding:9px 8px;color:var(--silver);max-width:320px;">'+esc(String(sabe).slice(0,140))+'</td>'+
+       '<td style="padding:9px 8px;white-space:nowrap;color:'+r.sit.c+';font-weight:600;">'+r.sit.t+'</td>'+
+       '<td style="padding:9px 14px;text-align:right;white-space:nowrap;">'+
+         (tel?'<a href="https://wa.me/'+tel+'" target="_blank" title="Abrir WhatsApp" style="color:#22c55e;margin-right:10px;"><i class="ti ti-brand-whatsapp"></i></a>':'')+
+         (/venda|reuniao|arquivado|retornar/.test(r.sit.id)?'':(emRet?'<button onclick="prospRetomar(\''+r.k+'\',true)" style="background:none;border:1px solid var(--border);color:var(--silver);border-radius:8px;padding:4px 9px;font-size:11px;cursor:pointer;">Parar</button>':'<button onclick="prospRetomar(\''+r.k+'\')" style="background:rgba(124,58,237,.18);border:1px solid var(--purple);color:#fff;border-radius:8px;padding:4px 9px;font-size:11px;cursor:pointer;">🔁 Retomar</button>'))+
+       '</td></tr>';
+  });
+  if(!vis.length) H+='<tr><td colspan="6" style="padding:24px;text-align:center;color:var(--muted);">Nenhum lead com esses filtros.</td></tr>';
+  H+='</tbody></table></div></div>';
+  // com dados mas sem card
+  var sc=(P.semCard||[]).map(function(x){x._fat=_prospFat(x.faturamento);return x;}).sort(function(a,b){return b._fat-a._fat;});
+  if(sc.length){
+    H+='<div style="background:var(--card2);border:1px solid rgba(245,158,11,.35);border-radius:14px;overflow:hidden;margin-bottom:24px;"><div style="padding:12px 16px;border-bottom:1px solid var(--border);"><div style="font-size:14px;color:var(--amber);font-weight:700;">⚠️ Contaram dados mas não viraram card ('+sc.length+')</div><div style="font-size:12px;color:var(--muted);">Ficaram fora da regra do card (faturamento ou segmento). Se valer, crie o card e coloque na retomada.</div></div>'+
+       '<div style="overflow-x:auto;"><table style="width:100%;border-collapse:collapse;font-size:12.5px;"><tbody>';
+    sc.slice(0,200).forEach(function(x){ var L=_PROSP_LISTAS[x.lista]||['','',''];
+      H+='<tr style="border-top:1px solid var(--border);"><td style="padding:9px 14px;color:var(--white);font-weight:700;">'+esc(x.nome||'(sem nome)')+'</td><td style="padding:9px 8px;color:'+L[2]+';">'+L[0]+' '+L[1]+'</td><td style="padding:9px 8px;color:'+(x._fat>=40000?'#22c55e':'var(--silver)')+';">'+esc(x.faturamento||'não falou')+'</td><td style="padding:9px 8px;color:var(--silver);">'+esc([x.segmento,x.loja,x.dor].filter(Boolean).join(' · ').slice(0,140))+'</td>'+
+         '<td style="padding:9px 14px;text-align:right;white-space:nowrap;">'+(x.tel?'<a href="https://wa.me/'+String(x.tel).replace(/\D/g,'')+'" target="_blank" style="color:#22c55e;margin-right:10px;"><i class="ti ti-brand-whatsapp"></i></a>':'')+'<button onclick="prospRetomar(\''+x.key+'\',false,\''+x.lista+'\')" style="background:rgba(124,58,237,.18);border:1px solid var(--purple);color:#fff;border-radius:8px;padding:4px 9px;font-size:11px;cursor:pointer;">Criar card + retomar</button></td></tr>'; });
+    H+='</tbody></table></div></div>';
+  }
+  // atalhos pras listas
+  H+='<div style="display:flex;gap:10px;flex-wrap:wrap;margin-bottom:30px;">'+
+     [['fria','🧊 Lista Fria',(f.total||0).toLocaleString('pt-BR')+' contatos · '+(f.novo||0).toLocaleString('pt-BR')+' ainda não chamados'],['prosp-grupo','👥 Lista Grupo',(g.total||0).toLocaleString('pt-BR')+' contatos'],['pregao','🔥 Pregão','quem fez reunião e não fechou'],['reativacao','♻️ Reativação','base parada +30 dias']].map(function(a){
+       return '<div onclick="showPage(\''+a[0]+'\')" style="flex:1;min-width:200px;cursor:pointer;background:var(--card2);border:1px solid var(--border);border-radius:12px;padding:12px 14px;"><div style="color:var(--white);font-weight:700;font-size:13px;">'+a[1]+' <i class="ti ti-chevron-right" style="float:right;color:var(--muted);"></i></div><div style="font-size:11.5px;color:var(--muted);margin-top:3px;">'+a[2]+'</div></div>';}).join('')+'</div>';
+  H+='</div></div>';
+  return H;
+}
+
 function renderFria(){
   var c=_friaStats||{stats:{total:0,novo:0,ativo:0,respondeu:0,concluido:0},enrolledToday:0,taxaResposta:0,config:{enabled:false,maxPerDay:50,startHour:9,endHour:20,testPhone:''}};
   var s=c.stats||{}, cfg=c.config||{};
