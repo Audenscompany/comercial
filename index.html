@@ -30732,6 +30732,24 @@ function ensureVendasCache(){
     return window._todasVendasCache||arr;
   }catch(e){ return window._todasVendasCache||[]; }
 }
+function _vendaMeetingFallback(fu,fid){
+  try{
+    var tel=String(fu.tel||'').replace(/\D/g,''), t9=tel.slice(-9);
+    var real=null;
+    if(t9) Object.keys(meetings||{}).forEach(function(id){var x=meetings[id]; if(!x||x._sintetico||x._retorno||/^assin_|^contrato_/.test(id)) return;
+      if(String(x.tel||x.telefone||'').replace(/\D/g,'').slice(-9)!==t9) return;
+      if(!real||String(x.dtISO||'')>String(real.dtISO||'')) real=x;});
+    var aid=fu._fromContrato||(String(fid||'').indexOf('assin_')===0?String(fid).slice(6):'');
+    var A=(window._assinaturasVendasCache||{})[aid]||null, c=(A&&A.comercial)||{};
+    if(!real&&!A) return null;
+    var base=real?Object.assign({},real):{id:fid,tel:tel,nome:fu.nome||'',status:'done',_sintetico:true};
+    if(!base.responsavel&&c.closer) base.responsavel=c.closer;
+    if(!base.sdrName&&c.sdrNome){ base.sdrName=c.sdrNome; base.sdr=c.sdrNome; }
+    if(!base.origem&&c.origem) base.origem=c.origem;
+    if(!base.kanbanKey&&tel) base.kanbanKey=tel;
+    return base;
+  }catch(e){ return null; }
+}
 function renderVendas(){
   var now=new Date();
   // Reset stale filters on page entry
@@ -30757,6 +30775,9 @@ function renderVendas(){
     var fu=followups[fid];if(fu.resultado!=='venda')return;
     if(isVendaCancelada(fu))return;
     var m=meetings[fu.meetingId]||meetings[fid];
+    // Venda que veio do contrato assinado (assin_*) não tem reunião própria: busca closer/SDR/origem
+    // na assinatura (dados comerciais) e, se faltar, na reunião real do mesmo telefone.
+    if(!m||(!m.origem&&!m.responsavel)) m=_vendaMeetingFallback(fu,fid)||m;
     // Origem: meeting > kanban lead > fallback
     var ke=m&&m.kanbanKey?kanbanData[m.kanbanKey]:null;
     var origemRaw=fu.origem||(m&&m.origem)||(ke&&ke.origem)||'';
@@ -31386,7 +31407,7 @@ function _renderVendasTabela(){
       var origCat=v.origemCat||'Indicacoes / Outros';
       var _rawOrig=((v.m&&v.m.origem)||v.origemRaw||'').trim();
       // Normalizar para display
-      function _nOrig(s){if(!s)return'Indicação';var l=s.toLowerCase().replace(/[áàãâ]/g,'a').replace(/[éêè]/g,'e').replace(/[íì]/g,'i').replace(/[óõôò]/g,'o').replace(/[úù]/g,'u');if(l.includes('club'))return'Audens Club';if(l.includes('trafego')||l.includes('pago')||l.includes('ads'))return'Tráfego Pago';if(l.includes('social')||l.includes('selling'))return'Social Selling';if(l.includes('cold'))return'Cold Call';if(l.includes('indica'))return'Indicação';if(l.includes('organ'))return'Orgânico';if(l.includes('recupera'))return'Recuperação';if(l.includes('bdr'))return'BDR';return s.slice(0,20);}
+      function _nOrig(s){if(!s)return'Não informado';var l=s.toLowerCase().replace(/[áàãâ]/g,'a').replace(/[éêè]/g,'e').replace(/[íì]/g,'i').replace(/[óõôò]/g,'o').replace(/[úù]/g,'u');if(l.includes('club'))return'Audens Club';if(l.includes('trafego')||l.includes('pago')||l.includes('ads'))return'Tráfego Pago';if(l.includes('social')||l.includes('selling'))return'Social Selling';if(l.includes('cold'))return'Cold Call';if(l.includes('indica'))return'Indicação';if(l.includes('organ'))return'Orgânico';if(l.includes('recupera'))return'Recuperação';if(l.includes('bdr'))return'BDR';if(l.includes('prospec')&&l.includes('fria'))return'Prospecção Fria';if(l.includes('prospec')&&l.includes('grupo'))return'Prospecção Grupo';if(l.includes('disparo'))return s.slice(0,22);if(l.includes('renova'))return'Renovação';return s.slice(0,20);}
       var origLabel=_nOrig(_rawOrig);
       var _adL=(fu.adicionais&&fu.adicionais.length)?fu.adicionais:[];
       var _adV=fu.adicionaisValor||0;
