@@ -32086,6 +32086,25 @@ async function igTestarConexao(){
 }
 // ===== Instagram · Visão Geral com insights reais (v9.55: dados do token do Instagram via backend) =====
 var _igIns=null,_igInsSort='views',_igInsCarregando=false;
+// Filtros da tabela de posts (Visão Geral do Instagram)
+var _igFiltro={tipo:'reel',dias:0,vmin:'',skmax:'',tmin:'',q:''};
+function igFiltrar(k,v){_igFiltro[k]=v;igRenderInsights();}
+function igFiltroLimpar(){_igFiltro={tipo:_igFiltro.tipo,dias:0,vmin:'',skmax:'',tmin:'',q:''};igRenderInsights();}
+function _igAplicarFiltro(lista){
+  var F=_igFiltro, lim=F.dias?Date.now()-F.dias*86400000:0, q=String(F.q||'').toLowerCase().trim();
+  var num=function(v){var n=parseFloat(String(v).replace(',','.'));return isNaN(n)?null:n;};
+  var vmin=num(F.vmin), skmax=num(F.skmax), tmin=num(F.tmin);
+  return lista.filter(function(x){
+    if(F.tipo&&F.tipo!=='todos'&&x.tipo!==F.tipo) return false;
+    if(lim&&new Date(x.data).getTime()<lim) return false;
+    var vw=x.tipo==='reel'?x.views:(x.views||x.alcance);
+    if(vmin!=null&&(vw||0)<vmin) return false;
+    if(skmax!=null&&(x.skip==null||x.skip>skmax)) return false;
+    if(tmin!=null&&(x.tempoMedio==null||x.tempoMedio<tmin)) return false;
+    if(q&&String(x.legenda||'').toLowerCase().indexOf(q)<0) return false;
+    return true;
+  });
+}
 function _igE(s){return String(s==null?'':s).replace(/[&<>"']/g,function(c){return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c];});}
 function _igN(n){n=Number(n)||0;return n>=10000?(n/1000).toFixed(n>=100000?0:1).replace('.',',')+' mil':n.toLocaleString('pt-BR');}
 function _igDelta(a,b){a=Number(a)||0;b=Number(b)||0;if(!b)return '';var d=Math.round((a-b)/b*100);return '<span style="font-size:11px;font-weight:700;color:'+(d>=0?'var(--green)':'var(--red)')+';">'+(d>=0?'▲ ':'▼ ')+Math.abs(d)+'% vs 30d antes</span>';}
@@ -32121,7 +32140,21 @@ function igRenderInsights(){
   var mdia=Object.keys(pd).filter(function(k){return pd[k].length>=2;}).map(function(k){return [k,pd[k].reduce(function(a,b){return a+b;},0)/pd[k].length];}).sort(function(a,b){return b[1]-a[1];});
   if(mdia.length>=2)ins.push('📅 Dia com maior alcance médio: <b>'+dias[mdia[0][0]]+'</b> ('+_igN(Math.round(mdia[0][1]))+') · pior: '+dias[mdia[mdia.length-1][0]]+' ('+_igN(Math.round(mdia[mdia.length-1][1]))+').');
   var ord={views:function(a,b){return b.views-a.views;},skip:function(a,b){return (a.skip==null?999:a.skip)-(b.skip==null?999:b.skip);},tempo:function(a,b){return (b.tempoMedio||0)-(a.tempoMedio||0);},compart:function(a,b){return b.compart-a.compart;},salvos:function(a,b){return b.salvos-a.salvos;},data:function(a,b){return String(b.data).localeCompare(String(a.data));}};
-  var rs=reels.slice().sort(ord[_igInsSort]||ord.views);
+  var _base=_igAplicarFiltro(m).map(function(x){return x.tipo==='reel'||x.views!=null?x:Object.assign({},x,{views:x.alcance});});
+  var rs=_base.sort(ord[_igInsSort]||ord.views);
+  var _F=_igFiltro, _inp='background:var(--bg);border:1px solid var(--border);border-radius:8px;color:var(--white);font-size:12px;padding:7px 9px;outline:none;';
+  var _sel=function(k,opts){return '<select onchange="igFiltrar(\''+k+'\',this.value)" style="'+_inp+'">'+opts.map(function(o){return '<option value="'+o[0]+'"'+(String(_F[k])===String(o[0])?' selected':'')+'>'+o[1]+'</option>';}).join('')+'</select>';};
+  var _num=function(k,ph,w){return '<input type="number" inputmode="decimal" value="'+_igE(_F[k]||'')+'" placeholder="'+ph+'" onchange="igFiltrar(\''+k+'\',this.value)" onkeydown="if(event.key===\'Enter\')this.blur()" style="'+_inp+'width:'+(w||110)+'px;">';};
+  var _filtrosAtivos=!!(_F.dias||_F.vmin||_F.skmax||_F.tmin||_F.q);
+  var filtroBar='<div style="display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin:4px 0 10px;padding:10px;border-radius:10px;background:rgba(255,255,255,0.03);border:1px solid var(--border);">'+
+    '<i class="ti ti-filter" style="color:#e1306c;"></i>'+
+    _sel('tipo',[['reel','Reels'],['carrossel','Carrossel'],['imagem','Foto'],['todos','Todos os posts']])+
+    _sel('dias',[[0,'Todo o período'],[7,'Últimos 7 dias'],[15,'Últimos 15 dias'],[30,'Últimos 30 dias'],[60,'Últimos 60 dias'],[90,'Últimos 90 dias']])+
+    _num('vmin','Views mín.')+_num('skmax','Skip máx. %')+_num('tmin','Tempo mín. (s)',120)+
+    '<input type="text" value="'+_igE(_F.q||'')+'" placeholder="Buscar na legenda" onchange="igFiltrar(\'q\',this.value)" onkeydown="if(event.key===\'Enter\')this.blur()" style="'+_inp+'width:170px;">'+
+    '<span style="font-size:12px;color:var(--muted);margin-left:auto;">'+rs.length+' de '+m.length+' posts</span>'+
+    (_filtrosAtivos?'<button class="btn" onclick="igFiltroLimpar()" style="font-size:11px;padding:6px 10px;">Limpar filtros</button>':'')+
+  '</div>';
   function th(k,t){var a=_igInsSort===k;return '<th onclick="igOrdenarIns(\''+k+'\')" style="cursor:pointer;padding:8px 6px;text-align:right;font-size:11px;color:'+(a?'#e1306c':'var(--muted)')+';font-weight:700;white-space:nowrap;">'+t+(a?' ▾':'')+'</th>';}
   function dt(s){try{return new Date(s).toLocaleDateString('pt-BR',{day:'2-digit',month:'2-digit'});}catch(e){return '';}}
   function thumb(x){return x.img?'<img src="'+_igE(x.img)+'" loading="lazy" style="width:38px;height:52px;object-fit:cover;border-radius:6px;background:#111;" onerror="this.style.display=\'none\'">':'<div style="width:38px;height:52px;border-radius:6px;background:#222;"></div>';}
@@ -32154,8 +32187,8 @@ function igRenderInsights(){
     card('Envios médios / reel',shM!=null?shM.toFixed(1):'—','<span style="font-size:11px;color:var(--muted);">'+(svM!=null?svM.toFixed(1)+' salvos médios':'')+'</span>','ti-send','var(--cyan)')+
   '</div>'+
   (ins.length?'<div style="'+box+'"><div style="font-size:13px;font-weight:800;color:var(--white);margin-bottom:10px;"><i class="ti ti-bulb" style="color:var(--amber);"></i> O que os números dizem</div>'+ins.map(function(t){return '<div style="font-size:13px;color:var(--text,#ddd);padding:6px 0;border-top:1px solid var(--border);line-height:1.5;">'+t+'</div>';}).join('')+'</div>':'')+
-  '<div style="'+box+'"><div style="font-size:13px;font-weight:800;color:var(--white);margin-bottom:4px;"><i class="ti ti-movie" style="color:#e1306c;"></i> Reels: quem está performando</div><div style="font-size:11px;color:var(--muted);margin-bottom:8px;">Clique no título da coluna pra ordenar. Skip: <span style="color:var(--green);">verde &lt;55%</span> · <span style="color:var(--amber);">amarelo &lt;72%</span> · <span style="color:var(--red);">vermelho</span>. 🔥 = 30% acima da média de views.</div>'+
-    (rs.length?'<div style="overflow-x:auto;"><table style="width:100%;border-collapse:collapse;"><thead><tr><th></th><th onclick="igOrdenarIns(\'data\')" style="cursor:pointer;text-align:left;padding:8px 6px;font-size:11px;color:'+(_igInsSort==='data'?'#e1306c':'var(--muted)')+';">Reel (data)</th>'+th('views','Views')+th('skip','Skip')+th('tempo','Tempo méd.')+th('compart','Envios')+th('salvos','Salvos')+'<th></th></tr></thead><tbody>'+linhasR+'</tbody></table></div>':'<div style="color:var(--muted);font-size:13px;">Nenhum reel nos últimos posts.</div>')+
+  '<div style="'+box+'"><div style="font-size:13px;font-weight:800;color:var(--white);margin-bottom:4px;"><i class="ti ti-movie" style="color:#e1306c;"></i> '+(_F.tipo==='reel'?'Reels':(_F.tipo==='carrossel'?'Carrosséis':(_F.tipo==='imagem'?'Fotos':'Posts')))+': quem está performando</div><div style="font-size:11px;color:var(--muted);margin-bottom:8px;">Clique no título da coluna pra ordenar. Skip: <span style="color:var(--green);">verde &lt;55%</span> · <span style="color:var(--amber);">amarelo &lt;72%</span> · <span style="color:var(--red);">vermelho</span>. 🔥 = 30% acima da média de views.</div>'+filtroBar+
+    (rs.length?'<div style="overflow-x:auto;"><table style="width:100%;border-collapse:collapse;"><thead><tr><th></th><th onclick="igOrdenarIns(\'data\')" style="cursor:pointer;text-align:left;padding:8px 6px;font-size:11px;color:'+(_igInsSort==='data'?'#e1306c':'var(--muted)')+';">Post (data)</th>'+th('views',_F.tipo==='reel'?'Views':'Views/alcance')+th('skip','Skip')+th('tempo','Tempo méd.')+th('compart','Envios')+th('salvos','Salvos')+'<th></th></tr></thead><tbody>'+linhasR+'</tbody></table></div>':'<div style="color:var(--muted);font-size:13px;">Nenhum post com esses filtros.</div>')+
   '</div>'+
   (fs.length?'<div style="'+box+'"><div style="font-size:13px;font-weight:800;color:var(--white);margin-bottom:8px;"><i class="ti ti-layout-grid" style="color:#a855f7;"></i> Carrosséis e fotos com mais alcance</div><div style="overflow-x:auto;"><table style="width:100%;border-collapse:collapse;"><thead><tr><th></th><th style="text-align:left;padding:8px 6px;font-size:11px;color:var(--muted);">Post</th><th style="text-align:right;padding:8px 6px;font-size:11px;color:var(--muted);">Alcance</th><th style="text-align:right;padding:8px 6px;font-size:11px;color:var(--muted);">Salvos</th><th style="text-align:right;padding:8px 6px;font-size:11px;color:var(--muted);">Envios</th><th style="text-align:right;padding:8px 6px;font-size:11px;color:var(--muted);">Curtidas</th><th></th></tr></thead><tbody>'+linhasF+'</tbody></table></div></div>':'');
 }
