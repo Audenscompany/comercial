@@ -37061,7 +37061,7 @@ function _ssConversasHTML(daView,modoLucas){ // modoLucas=false: equipe (João) 
       (ns?'<div id="ss-vmsg" style="font-size:14px;line-height:1.5;color:var(--white);white-space:pre-wrap;">'+esc(txtNs)+'</div>':'<div style="font-size:13px;color:var(--muted);">Sem próximo passo.</div>')+
       '<div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:12px;">'+
         (ns&&ns.tipo!=='interacao'?'<button onclick="_ssCopiarTexto(\'ss-vmsg\',this)" style="font-size:12px;padding:7px 14px;border-radius:9px;border:none;background:var(--purple);color:#fff;font-weight:700;cursor:pointer;"><i class="ti ti-copy"></i> Copiar</button>':'')+
-        '<a href="https://instagram.com/'+esc(u)+'" target="_blank" class="btn btn-outline" style="font-size:12px;padding:6px 12px;text-decoration:none;"><i class="ti ti-brand-instagram"></i> Abrir no Instagram</a>'+
+        '<a href="https://ig.me/m/'+esc(u)+'" target="_blank" class="btn btn-outline" style="font-size:12px;padding:6px 12px;text-decoration:none;"><i class="ti ti-brand-instagram"></i> Abrir direct</a>'+
         (ns&&_ssNextStep(x.lead)?'<button onclick="ssConcluirPasso(\''+x.lead._id+'\','+ns.dia+')" class="btn btn-outline" style="font-size:12px;padding:6px 12px;">✓ Feito</button>':'')+
       '</div></div>'+
       '<div style="font-size:12px;color:var(--muted);text-align:center;">A Meta só libera responder por aqui depois que a pessoa manda mensagem. Manda pelo Instagram: quando ela responder, a conversa aparece aqui sozinha.</div></div></div></div>';
@@ -37078,6 +37078,21 @@ function _ssConversasHTML(daView,modoLucas){ // modoLucas=false: equipe (João) 
        '<div style="font-size:10px;opacity:.6;text-align:right;margin-top:3px;">'+(m.at?new Date(m.at).toLocaleTimeString('pt-BR',{hour:'2-digit',minute:'2-digit',timeZone:'America/Sao_Paulo'}):'')+'</div></div></div>';
   });
   H+='</div>';
+  var _mt=(modoLucas&&x.lead)?_ssMsgTarefa(x.lead):null;
+  if(_mt){
+    H+='<div style="margin:0 16px 10px;padding:12px 14px;border-radius:12px;background:rgba(192,132,252,0.08);border:1px solid rgba(192,132,252,0.35);">'+
+      '<div style="display:flex;justify-content:space-between;gap:8px;align-items:center;margin-bottom:6px;"><div style="font-size:12px;font-weight:700;color:#c084fc;"><i class="ti ti-checklist"></i> Tarefa de hoje · '+esc(_mt.rot)+(_mt.atrasado?' <span style="color:#f59e0b;">(atrasada)</span>':'')+'</div></div>'+
+      '<div id="ss-tmsg" style="font-size:13px;line-height:1.5;color:var(--white);white-space:pre-wrap;">'+esc(_mt.texto)+'</div>'+
+      '<div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:10px;">'+
+        (jan.ok?'<button onclick="ssConvEnviarTarefa(\''+x.key+'\')" style="font-size:12px;padding:7px 14px;border-radius:9px;border:none;background:var(--purple);color:#fff;font-weight:700;cursor:pointer;"><i class="ti ti-send"></i> Enviar mensagem da tarefa</button>'+
+                '<button onclick="ssConvUsarTarefa(\''+x.key+'\')" class="btn btn-outline" style="font-size:12px;padding:6px 12px;"><i class="ti ti-pencil"></i> Editar antes de enviar</button>'
+               :'<button onclick="_ssCopiarTexto(\'ss-tmsg\',this)" style="font-size:12px;padding:7px 14px;border-radius:9px;border:none;background:var(--purple);color:#fff;font-weight:700;cursor:pointer;"><i class="ti ti-copy"></i> Copiar</button>'+
+                '<a href="https://ig.me/m/'+esc(u)+'" target="_blank" class="btn btn-outline" style="font-size:12px;padding:6px 12px;text-decoration:none;"><i class="ti ti-brand-instagram"></i> Abrir direct</a>')+
+        '<button onclick="'+(_mt.tipo==='conv'?'ssConcluirPassoConv':'ssConcluirPasso')+'(\''+x.lead._id+'\','+_mt.dia+')" class="btn btn-outline" style="font-size:12px;padding:6px 12px;">✓ Feito</button>'+
+      '</div>'+
+      (jan.ok?'':'<div style="font-size:11px;color:var(--muted);margin-top:8px;">A Meta só deixa enviar por aqui depois que a pessoa manda mensagem (janela de 24h). Copia e manda pelo direct.</div>')+
+    '</div>';
+  }
   H+='<div style="padding:12px 16px;border-top:1px solid var(--border);">'+
      '<div style="font-size:11px;color:'+jan.cor+';margin-bottom:6px;">'+jan.txt+'</div>'+
      '<div style="display:flex;gap:8px;align-items:flex-end;">'+
@@ -37140,7 +37155,7 @@ function _ssTarefasHTML(daView,gestor,eu){
         (due?'<div style="background:var(--card);border:1px solid var(--border);border-radius:8px;padding:10px 12px;font-size:13px;color:var(--silver);white-space:pre-wrap;line-height:1.5;" id="ss-cmsg-'+l._id+'">'+esc(_ssRenderTexto(cs.texto,l))+'</div>':'')+
         '<div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:'+(due?'10px':'8px')+';">'+
           (due?'<button onclick="ssCopiarConvMsg(\''+l._id+'\',this)" class="btn btn-outline" style="font-size:12px;padding:6px 12px;">📋 Copiar</button>':'')+
-          (ig?'<a href="'+_ssIgUrl(ig)+'" target="_blank" class="btn" style="background:#c084fc;color:#fff;border:none;font-size:12px;padding:6px 12px;border-radius:7px;text-decoration:none;">📲 Abrir IG</a>':'')+
+          (ig?_ssBtnAbrirIg(l._id,ig,'📲 Abrir IG'):'')+
           (due?'<button onclick="ssConcluirPassoConv(\''+l._id+'\','+cs.dia+')" class="btn" style="background:#22c55e;color:#061;border:none;font-size:12px;padding:6px 12px;border-radius:7px;cursor:pointer;">✓ Feito</button>':'')+
           '<button onclick="ssMarcarReuniaoSS(\''+l._id+'\')" class="btn" style="background:#22c55e;color:#061;border:none;font-size:12px;padding:6px 12px;border-radius:7px;cursor:pointer;">✓ Foi pra reunião</button>'+
           '<button onclick="ssEncerrarSS(\''+l._id+'\')" class="btn btn-outline" style="font-size:12px;padding:6px 12px;color:var(--muted);">Encerrar</button>'+
@@ -37164,7 +37179,7 @@ function _ssTarefasHTML(daView,gestor,eu){
         : '<div style="font-size:13px;color:var(--silver);padding:4px 0;">👉 '+esc(texto)+'</div>')+
       '<div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:10px;">'+
         (isMsg?'<button onclick="ssCopiarMsg(\''+l._id+'\',this)" class="btn btn-outline" style="font-size:12px;padding:6px 12px;">📋 Copiar mensagem</button>':'')+
-        (ig?'<a href="'+_ssIgUrl(ig)+'" target="_blank" class="btn" style="background:#c084fc;color:#fff;border:none;font-size:12px;padding:6px 12px;border-radius:7px;text-decoration:none;">📲 Abrir Instagram</a>':'')+
+        (ig?_ssBtnAbrirIg(l._id,ig,'📲 Abrir Instagram'):'')+
         '<button onclick="ssConcluirPasso(\''+l._id+'\','+ns.dia+')" class="btn" style="background:#22c55e;color:#061;border:none;font-size:12px;padding:6px 12px;border-radius:7px;cursor:pointer;">✓ Feito</button>'+
         '<button onclick="ssRespondeuSS(\''+l._id+'\')" class="btn btn-outline" style="font-size:12px;padding:6px 12px;color:#f59e0b;border-color:rgba(245,158,11,.4);">💬 Respondeu</button>'+
       '</div></div>';
@@ -37172,6 +37187,44 @@ function _ssTarefasHTML(daView,gestor,eu){
   return H;
 }
 function ssCopiarMsg(id,btn){ var el=document.getElementById('ss-msg-'+id); if(!el)return; var t=el.textContent||''; try{navigator.clipboard.writeText(t);}catch(e){var ta=document.createElement('textarea');ta.value=t;document.body.appendChild(ta);ta.select();try{document.execCommand('copy');}catch(_){}document.body.removeChild(ta);} if(btn){var o=btn.textContent;btn.textContent='✓ Copiado';setTimeout(function(){btn.textContent=o;},1400);} }
+// v9.84: no login do Lucas, "Abrir IG" das tarefas leva pra conversa do lead dentro de Conversas (com a mensagem da tarefa pronta).
+// Equipe (João) continua abrindo o perfil no Instagram.
+function _ssBtnAbrirIg(id,ig,lbl){
+  var st='background:#c084fc;color:#fff;border:none;font-size:12px;padding:6px 12px;border-radius:7px;text-decoration:none;';
+  if(_ssMeuNome()==='Lucas') return '<button onclick="ssAbrirConversaLead(\''+id+'\')" class="btn" style="'+st+'cursor:pointer;">'+lbl+'</button>';
+  return '<a href="'+_ssIgUrl(ig)+'" target="_blank" class="btn" style="'+st+'">'+lbl+'</a>';
+}
+function ssAbrirConversaLead(id){
+  var l=ssLeads[id]; if(!l) return;
+  var th=null; try{ th=_ssThreads(true,'').find(function(x){ return x.lead&&x.lead._id===id; }); }catch(e){}
+  if(!th){ var ig=_ssNormIg(l.igDono||l.igLoja); if(ig) window.open(_ssIgUrl(ig),'_blank'); return; }
+  _ssConvFiltro='todas'; _ssConvSel=th.key; _ssView='conversas';
+  var x=(window.ssIgDm||{})[th.key]; if(x&&x.naoLida){ try{ _ssDb().ref('social_selling/ig_dm/'+th.key).update({naoLida:false}); }catch(e){} }
+  _ssRerender(); try{ window.scrollTo({top:0,behavior:'smooth'}); }catch(e){}
+}
+// Mensagem da tarefa de hoje (cadência de conversa ou de abordagem) pra um lead
+function _ssMsgTarefa(lead){
+  if(!lead) return null;
+  var cs=_ssNextStepConv(lead), ns=_ssNextStep(lead), p=null, tipo='';
+  if(cs&&cs.texto){ p=cs; tipo='conv'; } else if(ns&&ns.texto&&ns.tipo!=='interacao'){ p=ns; tipo='cad'; }
+  if(!p) return null;
+  if(p.sched&&p.sched>_ssToday()) return null; // só a tarefa que já venceu (a mesma que aparece em Tarefas do dia)
+  return {texto:_ssRenderTexto(p.texto,lead), dia:p.dia, atrasado:!!p.atrasado, tipo:tipo, rot:tipo==='conv'?('Follow-up '+p.dia+'º dia'):('Dia '+p.dia+' · Mensagem')};
+}
+function ssConvUsarTarefa(k){
+  var x=_ssThreads(true,'').find(function(z){return z.key===k;}); if(!x||!x.lead) return;
+  var m=_ssMsgTarefa(x.lead); if(!m) return;
+  _ssConvDraft[k]=m.texto; var ta=document.getElementById('ssConvTxt'); if(ta){ ta.value=m.texto; ta.focus(); }
+}
+async function ssConvEnviarTarefa(k){
+  var x=_ssThreads(true,'').find(function(z){return z.key===k;}); if(!x||!x.lead) return;
+  var m=_ssMsgTarefa(x.lead); if(!m) return;
+  if(!confirm('Enviar a mensagem da tarefa para @'+(x.t.username||_ssConvUser(x.lead))+'?\n\n'+m.texto)) return;
+  var ta=document.getElementById('ssConvTxt'); if(ta) ta.value=m.texto; _ssConvDraft[k]=m.texto;
+  await ssConvEnviar(k);
+  var ainda=(document.getElementById('ssConvTxt')||{}).value;
+  if(!ainda){ if(m.tipo==='conv') ssConcluirPassoConv(x.lead._id,m.dia); else ssConcluirPasso(x.lead._id,m.dia); }
+}
 function ssCopiarConvMsg(id,btn){ var el=document.getElementById('ss-cmsg-'+id); if(!el)return; var t=el.textContent||''; try{navigator.clipboard.writeText(t);}catch(e){var ta=document.createElement('textarea');ta.value=t;document.body.appendChild(ta);ta.select();try{document.execCommand('copy');}catch(_){}document.body.removeChild(ta);} if(btn){var o=btn.textContent;btn.textContent='✓ Copiado';setTimeout(function(){btn.textContent=o;},1400);} }
 function iniciarCadenciaSS(id){ var l=ssLeads[id]; if(!l)return; l.cadencia={start:_ssToday(),done:{},doneAt:{}}; l.status='cadencia'; l.updatedAt=Date.now(); var db=_ssDb(); if(db)try{db.ref('social_selling/leads/'+id).update({cadencia:l.cadencia,status:'cadencia',updatedAt:l.updatedAt});}catch(e){} _ssRerender(); }
 function ssConcluirPasso(id,dia){ var l=ssLeads[id]; if(!l)return; l.cadencia=l.cadencia||{start:_ssToday(),done:{},doneAt:{}}; l.cadencia.done=l.cadencia.done||{}; l.cadencia.doneAt=l.cadencia.doneAt||{}; l.cadencia.done[dia]=true; l.cadencia.doneAt[dia]=new Date().toISOString(); l.updatedAt=Date.now(); var db=_ssDb(); if(db)try{db.ref('social_selling/leads/'+id).update({cadencia:l.cadencia,updatedAt:l.updatedAt});}catch(e){} _ssRerender(); }
