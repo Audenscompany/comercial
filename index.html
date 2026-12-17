@@ -37197,7 +37197,9 @@ function _ssBtnAbrirIg(id,ig,lbl){
 function ssAbrirConversaLead(id){
   var l=ssLeads[id]; if(!l) return;
   var th=null; try{ th=_ssThreads(true,'').find(function(x){ return x.lead&&x.lead._id===id; }); }catch(e){}
-  if(!th){ var ig=_ssNormIg(l.igDono||l.igLoja); if(ig) window.open(_ssIgUrl(ig),'_blank'); return; }
+  // 17/12: só abre a conversa do CRM se a pessoa já escreveu e a janela de resposta está aberta; senão vai direto pro perfil no Instagram
+  var _jan=null; try{ _jan=th&&!th.virtual?_ssConvJanelaT(th):null; }catch(e){}
+  if(!th||th.virtual||!_jan||!_jan.ok){ var ig=_ssNormIg(l.igDono||l.igLoja); if(ig) window.open(_ssIgUrl(ig),'_blank'); return; }
   _ssConvFiltro='todas'; _ssConvSel=th.key; _ssView='conversas';
   var x=(window.ssIgDm||{})[th.key]; if(x&&x.naoLida){ try{ _ssDb().ref('social_selling/ig_dm/'+th.key).update({naoLida:false}); }catch(e){} }
   _ssRerender(); try{ window.scrollTo({top:0,behavior:'smooth'}); }catch(e){}
