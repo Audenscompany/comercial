@@ -123,6 +123,7 @@
         <button data-m="v3">LP V3</button>
         <button data-m="black">LP Black</button>
         <button data-m="natal">LP Natal</button>
+        <button data-m="dor">LPs por dor</button>
         <button data-m="quiz">Quiz FV1</button>
         <button data-m="quizfv2">Quiz FV2</button>
         <button data-m="raiox">Raio-X</button>
@@ -189,7 +190,7 @@
         <input id="leadQ" placeholder="🔎 Nome ou telefone…" style="flex:1 1 220px;">
         <span style="display:inline-flex;align-items:center;gap:6px;"><span style="font-size:12px;color:var(--muted);">De</span><input type="date" id="lfDe" title="Chegaram a partir de"><span style="font-size:12px;color:var(--muted);">até</span><input type="date" id="lfAte" title="Chegaram até"></span>
         <select id="lfPag" title="Página de origem">
-          <option value="">Todas as páginas</option><option value="nova">LP nova</option><option value="v3">LP V3</option><option value="black">LP Black</option><option value="natal">LP Natal</option>
+          <option value="">Todas as páginas</option><option value="nova">LP nova</option><option value="v3">LP V3</option><option value="black">LP Black</option><option value="natal">LP Natal</option><option value="dor">LPs por dor</option>
           <option value="quiz">Quiz (FV1/FV2)</option><option value="raiox">Raio-X</option><option value="bio">Links da bio</option><option value="antiga">LP antiga</option><option value="outros">Outros / manual</option>
         </select>
         <select id="lfFat" title="Faturamento">
@@ -411,7 +412,11 @@ function isNova(src){ return src==='lp-audens'; }
 function isV3(src){ return src==='lp-v3'; }
 function isBlack(src){ return src==='lp-black'; }
 function isNatal(src){ return src==='lp-natal'; }
-function isAntiga(src){ return src!=='lp-audens' && src!=='lp-v3' && src!=='lp-black' && src!=='lp-natal' && !MANUAL[src]; }
+/* LPs por dor (assessoriaaudens.com.br/lp/<slug>/): origem 'lp-<slug>' + dor_lp no card */
+function isDor(src){ src=String(src||'').toLowerCase(); return /^lp-[a-z0-9]+(-[a-z0-9]+)*$/.test(src) && ['lp-audens','lp-v3','lp-black','lp-natal'].indexOf(src)<0 && !/raio|quiz|fv1|fv2/.test(src); }
+function dorSlug(src){ return String(src||'').toLowerCase().replace(/^lp-/,''); }
+function sessIsDor(v){ var pg=String(v.page||'').toLowerCase(); if(/\/lp\/previa\//.test(pg)) return false; return /\/lp\/[a-z0-9-]+/.test(pg) || isDor(v.variante); }
+function isAntiga(src){ return src!=='lp-audens' && src!=='lp-v3' && src!=='lp-black' && src!=='lp-natal' && !isDor(src) && !MANUAL[src]; }
 function sessIsNatal(v){ return String(v.variante||'')==='lp-natal' || /\/natal\//i.test(String(v.page||'')); }
 function sessIsBlack(v){ return String(v.variante||'')==='lp-black' || /\/black\//i.test(String(v.page||'')); }
 
@@ -438,11 +443,11 @@ function _pagOf(l){
   if(hay.indexOf('raio-x')>=0||hay.indexOf('raiox')>=0) return 'raiox';
   if(String(l.utm_medium||'').toLowerCase()==='bio') return 'bio';
   if(hay.indexOf('quiz')>=0||hay.indexOf('fv1')>=0||hay.indexOf('fv2')>=0) return 'quiz';
-  if(isNatal(src)) return 'natal'; if(isBlack(src)) return 'black'; if(isV3(src)) return 'v3'; if(isNova(src)) return 'nova';
+  if(isDor(src)) return 'dor'; if(isNatal(src)) return 'natal'; if(isBlack(src)) return 'black'; if(isV3(src)) return 'v3'; if(isNova(src)) return 'nova';
   if(src && isAntiga(src)) return 'antiga';
   return 'outros';
 }
-var _PAG_LBL={nova:'LP nova',v3:'LP V3',black:'LP Black',natal:'LP Natal',quiz:'Quiz',raiox:'Raio-X',bio:'Links da bio',antiga:'LP antiga',outros:'Outros'};
+var _PAG_LBL={dor:'LPs por dor',nova:'LP nova',v3:'LP V3',black:'LP Black',natal:'LP Natal',quiz:'Quiz',raiox:'Raio-X',bio:'Links da bio',antiga:'LP antiga',outros:'Outros'};
 function _fatFloor(l){
   var f=String(l.faixa||'').trim(), m=f.match(/^(\d+)\s*-\s*(\d+)$/); if(m) return parseInt(m[1],10)*1000;
   if(/^\d+\+$/.test(f)) return parseInt(f,10)*1000;
@@ -503,6 +508,7 @@ function _renderCore(){
   var v3 = (MODE==='v3');
   var black = (MODE==='black');
   var natal = (MODE==='natal');
+  var dor = (MODE==='dor');
   var now = Date.now();
   var cut = _cutFrom(now);
 
@@ -510,7 +516,7 @@ function _renderCore(){
   var sess = [];
   if(!antiga){
     var S = cache.sessions||{};
-    for(var k in S){ var v=S[k]||{}; var t=v.firstSeen||v.lastSeen||0; if(t<cut) continue; if(natal){ if(!sessIsNatal(v)) continue; } else if(black){ if(!sessIsBlack(v)) continue; } else if(v3){ var _vv=String(v.variante||''); var _pg=String(v.page||'').toLowerCase(); if(_vv!=='lp-v3' && _pg.indexOf('lpv3')<0) continue; } else if(sessIsBlack(v) || sessIsNatal(v) || String(v.variante||'')==='bio') continue; sess.push(v); }
+    for(var k in S){ var v=S[k]||{}; var t=v.firstSeen||v.lastSeen||0; if(t<cut) continue; if(dor){ if(!sessIsDor(v)) continue; } else if(natal){ if(!sessIsNatal(v)) continue; } else if(black){ if(!sessIsBlack(v)) continue; } else if(v3){ var _vv=String(v.variante||''); var _pg=String(v.page||'').toLowerCase(); if(_vv!=='lp-v3' && _pg.indexOf('lpv3')<0) continue; } else if(sessIsBlack(v) || sessIsNatal(v) || sessIsDor(v) || String(v.variante||'')==='bio') continue; sess.push(v); }
   }
   var total = sess.length;
   var reachedForm = sess.filter(function(s){return s.reachedForm;}).length;
@@ -524,7 +530,7 @@ function _renderCore(){
   for(var lk in L){ var lv=L[lk]||{}; var src=lv._source||'';
     /* LP Black: inclui quem fez o Raio-X e confirmou a Black (conta na data da confirmação) */
     if(black && !isBlack(src) && lv.black_origem==='raio-x'){ var bt=lv.black_interesseAt||0; if(bt>=cut){ var cp={}; for(var ck in lv) cp[ck]=lv[ck]; cp._createdAt=bt; cp._viaRaiox=true; leads.push(cp); } continue; }
-    var ok = antiga?isAntiga(src):(natal?isNatal(src):(black?isBlack(src):(v3?isV3(src):isNova(src)))); if(!ok) continue; var lt=lv._createdAt||0; if(lt>=cut) leads.push(lv); }
+    var ok = dor?isDor(src):antiga?isAntiga(src):(natal?isNatal(src):(black?isBlack(src):(v3?isV3(src):isNova(src)))); if(!ok) continue; var lt=lv._createdAt||0; if(lt>=cut) leads.push(lv); }
   var nViaRx = leads.filter(function(l){return l._viaRaiox;}).length;
   var nLeads = leads.length;
 
@@ -610,19 +616,31 @@ function _renderCore(){
     el('abandono').innerHTML = barsSimple(abMap, abTotal, 'a') || '<div class="empty">Sem dados suficientes ainda.</div>';
   }
 
+  /* LPs por dor: visitas, leads e ICP de cada página */
+  var dorTab='';
+  if(dor){
+    var D={};
+    function _dk(k){ if(!D[k]) D[k]={vis:0,form:0,leads:0,icp:0}; return D[k]; }
+    sess.forEach(function(s){ var pg=String(s.page||'').toLowerCase(), m=pg.match(/\/lp\/([a-z0-9-]+)/); var k=m?m[1]:(isDor(s.variante)?dorSlug(s.variante):'?'); var o=_dk(k); o.vis++; if(s.reachedForm) o.form++; });
+    leads.forEach(function(l){ var o=_dk(dorSlug(l._source)); o.leads++; var f=_fatFloor(l); if(f!==null && f>=60000) o.icp++; });
+    var ks=Object.keys(D).sort(function(a,b){ return (D[b].leads-D[a].leads)||(D[b].vis-D[a].vis); });
+    dorTab = ks.length ? '<table style="margin-bottom:14px"><thead><tr><th>Página (dor)</th><th class="num">Visitas</th><th class="num">Chegaram ao form</th><th class="num">Leads</th><th class="num">Conversão</th><th class="num">ICP (60k+)</th><th class="num">% ICP</th></tr></thead><tbody>'+
+      ks.map(function(k){ var o=D[k]; return '<tr><td>/lp/'+esc(k)+'/</td><td class="num">'+fmt(o.vis)+'</td><td class="num">'+fmt(o.form)+'</td><td class="num">'+fmt(o.leads)+'</td><td class="num">'+pct(o.leads,o.vis)+'</td><td class="num">'+fmt(o.icp)+'</td><td class="num">'+pct(o.icp,o.leads)+'</td></tr>'; }).join('')+'</tbody></table>' : '';
+    setH2('leads','Leads por página de dor (ICP = faturamento a partir de 60 mil)');
+  }
   /* Leads recentes */
   leads.sort(function(a,b){return (b._createdAt||0)-(a._createdAt||0);});
   if(leads.length){
-    el('leads').innerHTML = '<table><thead><tr><th>Nome</th><th>WhatsApp</th><th>Origem</th><th>Anúncio</th><th>Campanha</th><th>Faturamento</th><th>Onde parou</th><th class="num">Quando</th></tr></thead><tbody>'+
+    el('leads').innerHTML = dorTab+'<table><thead><tr><th>Nome</th><th>WhatsApp</th><th>Origem</th><th>Anúncio</th><th>Campanha</th><th>Faturamento</th><th>Onde parou</th><th class="num">Quando</th></tr></thead><tbody>'+
       leads.slice(0,25).map(function(l){
-        return '<tr><td>'+esc((l.nome||'—').split(' ').slice(0,2).join(' '))+(l._viaRaiox?' <span class="pill" style="background:rgba(229,50,45,.18);color:#ff6a64">via Raio-X</span>':'')+'</td><td>'+wppCell(l)+'</td>'+origemCell(l)+adCell(l)+'<td>'+esc(l.campanha||'—')+'</td><td>'+esc(l.faturamento||'—')+'</td>'+destinoCell(l)+'<td class="num">'+quando(l._createdAt)+'</td></tr>';
+        return '<tr><td>'+esc((l.nome||'—').split(' ').slice(0,2).join(' '))+(dor&&isDor(l._source)?' <span class="pill">'+esc(dorSlug(l._source))+'</span>':'')+(l._viaRaiox?' <span class="pill" style="background:rgba(229,50,45,.18);color:#ff6a64">via Raio-X</span>':'')+'</td><td>'+wppCell(l)+'</td>'+origemCell(l)+adCell(l)+'<td>'+esc(l.campanha||'—')+'</td><td>'+esc(l.faturamento||'—')+'</td>'+destinoCell(l)+'<td class="num">'+quando(l._createdAt)+'</td></tr>';
       }).join('')+'</tbody></table>';
   } else {
-    el('leads').innerHTML = '<div class="empty">Nenhum lead no período selecionado.</div>';
+    el('leads').innerHTML = dorTab+'<div class="empty">Nenhum lead no período selecionado.</div>';
   }
 
   renderAdsDist(cut);
-  var lpLabel = antiga ? 'LP antiga (Elementor)' : natal ? 'LP Natal (lp-natal · /natal/)' : (black ? 'LP Black (lp-black · /black/)'+(nViaRx?' · '+nViaRx+(nViaRx>1?' leads vieram':' lead veio')+' do Raio-X':'') : (v3 ? 'LP V3 (lp-v3)' : 'LP nova (audens-lp)'));
+  var lpLabel = dor ? 'LPs por dor (lp-<página> · /lp/)' : antiga ? 'LP antiga (Elementor)' : natal ? 'LP Natal (lp-natal · /natal/)' : (black ? 'LP Black (lp-black · /black/)'+(nViaRx?' · '+nViaRx+(nViaRx>1?' leads vieram':' lead veio')+' do Raio-X':'') : (v3 ? 'LP V3 (lp-v3)' : 'LP nova (audens-lp)'));
   var per = _perLabel();
   el('status').textContent = ((antiga? nLeads===0 : (total===0 && nLeads===0))
     ? (antiga ? 'Nenhum lead da LP antiga neste período.' : 'Ainda não há dados da LP nova neste período. Assim que o tráfego chegar (ou você navegar nela), os números aparecem aqui.')
@@ -702,7 +720,7 @@ function renderBio(){
   var per=_perLabel();
   el('status').textContent = C.vis===0 ? 'Ainda não há visitas na página de links neste período.' : ('Atualizado agora · Links da bio (/links/) · período: '+per);
 }
-function normLPName(l){ var s=String(l._source||l.origem||'').toLowerCase(); if(/raio-?x/.test(s)) return 'Raio-X'; if(/natal/.test(s)) return 'LP Natal'; if(/black/.test(s)) return 'LP Black'; if(/v3/.test(s)) return 'LP V3'; if(/quiz|fv/.test(s)) return 'Quiz'; return s||'—'; }
+function normLPName(l){ var s=String(l._source||l.origem||'').toLowerCase(); if(isDor(s)) return 'Dor: '+dorSlug(s); if(/raio-?x/.test(s)) return 'Raio-X'; if(/natal/.test(s)) return 'LP Natal'; if(/black/.test(s)) return 'LP Black'; if(/v3/.test(s)) return 'LP V3'; if(/quiz|fv/.test(s)) return 'Quiz'; return s||'—'; }
 function renderRaioX(){
   setH2('funnel','Funil do Raio-X');
   setH2('sources','Origem do tráfego');
